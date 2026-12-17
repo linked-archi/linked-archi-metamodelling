@@ -5,7 +5,7 @@ license: Apache-2.0
 compatibility: Needs Python 3.10 or newer (standard library only) and la-studio, the command line of Metamodel Studio, from npm (Node.js 18 or newer). Works on .studio.json project files; nothing is fetched at run time except la-studio through npx.
 metadata:
   author: linked-archi
-  version: "0.1.0"
+  version: "0.1.1"
   homepage: https://meta.linked.archi
 allowed-tools: Read Bash(python3:*)
 ---

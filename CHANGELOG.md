@@ -9,11 +9,13 @@ publishes that text on GitHub when the version is tagged.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-17
+
 ### Added
 
 - `check` notes what a person's edits in the studio can leave behind: a rule beyond its
-  relationship's domain or range, which the ontology names alone, and a predicate label with
-  none of the predicate's words.
+  relationship's domain or range, the only types the ontology names for it, and a predicate
+  label with none of the predicate's words.
 - `check` notes a base IRI under a name reserved for examples (`.example`, `.test`, `.invalid`,
   `localhost`) as a placeholder.
 
@@ -60,5 +62,6 @@ publishes that text on GitHub when the version is tagged.
 - References on the project file, on designing a metamodel, and on the round trip through the
   studio; an invented example, Acme's data products, with the brief it was drafted from.
 
-[Unreleased]: https://github.com/linked-archi/linked-archi-metamodelling/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/linked-archi/linked-archi-metamodelling/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/linked-archi/linked-archi-metamodelling/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/linked-archi/linked-archi-metamodelling/releases/tag/v0.1.0
