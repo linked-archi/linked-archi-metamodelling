@@ -1,0 +1,151 @@
+---
+name: linked-archi-metamodel
+description: Draft a Linked.Archi metamodel - the element and relationship types of a modelling language or of an extension of one such as ArchiMate 4.0, with their rules, attributes, notation, taxonomy and viewpoints - as a Metamodel Studio project that a person then fine-tunes in the studio's page. The agent writes the project file and checks it with the studio's own checks, hands it over with the steps to open, change and save it, reads back what the person changed, and has the studio generate the ontology, SHACL shapes, SKOS taxonomy, viewpoints, notation and manifest. Use for "design a metamodel for X", "extend ArchiMate with our own types", "a modelling language for our data products", "add a relationship type to our metamodel", "I changed it in the studio, carry on", "generate the metamodel's files".
+license: Apache-2.0
+compatibility: Needs Python 3.10 or newer (standard library only) and la-studio, the command line of Metamodel Studio, from npm (Node.js 18 or newer). Works on .studio.json project files; nothing is fetched at run time except la-studio through npx.
+metadata:
+  author: linked-archi
+  version: "0.1.0"
+  homepage: https://meta.linked.archi
+allowed-tools: Read Bash(python3:*)
+---
+
+# Drafting a metamodel for a person to fine-tune in Metamodel Studio
+
+The agent drafts, the person decides. Both work on one file, the studio's project
+(`<slug>.studio.json`): the agent writes it as the studio saves it, the person opens it in the
+studio's page, fine-tunes it and saves it, and the agent takes their version back and carries
+on. Nobody writes the metamodel's RDF by hand: the studio's generator writes it from the
+project, the same way for both.
+
+## Invocation and companions
+
+Owner command: `la-metamodel`. Resolution order, first hit wins:
+
+1. `la-metamodel` on `PATH`;
+2. `$LINKED_ARCHI_SKILLS_DIR/linked-archi-metamodel/scripts/la-metamodel`;
+3. `scripts/la-metamodel` in this skill's directory.
+
+Run it as `python3 <path>/la-metamodel …`. Run `la-metamodel doctor` when anything is
+unresolved: it prints the Python and Node.js it runs with and how it finds `la-studio`.
+
+Never search the filesystem for skills, scripts or project files, and never search from `/` or
+`$HOME`. Work on the project file the user names, or start one where they say; if the command
+cannot be resolved, report the missing piece and stop.
+
+`la-studio` does the checking and the generating. It is resolved by `$LA_STUDIO` (a command,
+e.g. `node /path/to/metamodel-studio/scripts/cli.js`), then `la-studio` on `PATH`, then
+`npx --yes @linked.archi/metamodel-studio@0.3`, the release series the skill reads (network on
+first use; set `LA_STUDIO_NPX=0` to forbid it). `check` notes an la-studio of another series.
+`new`, `format` and `diff` work without it.
+
+Companions, once the metamodel is generated and loaded in la-gram: `linked-archi-model` and
+`linked-archi-view`, of the linked-archi-authoring package, write models that use its types;
+`la-profile derive` and `la-validate run`, of the linked-archi-apm package, read its manifest
+and shapes. The generated `README.md` gives their commands.
+
+## When to use it, and when not
+
+- "Design a metamodel for X", "a modelling language for our data products": `new`, then draft.
+- "Extend ArchiMate 4.0 with our own types": `new --extends archimate4`; `types archimate4`
+  lists what can be extended.
+- "Change the metamodel we published": `import` its Turtle documents into a project, then as
+  above.
+- "I've changed it in the studio": `pickup`.
+- "Generate its files": `generate`.
+
+Not for: models, the elements and relationships of an architecture (linked-archi-authoring);
+writing or editing Turtle by hand; changing a language Linked.Archi publishes itself, such as
+ArchiMate or BPMN; deciding for the person what a type means.
+
+## The loop
+
+1. **Understand.** Find out the domain and its vocabulary, who will model with the metamodel and
+   what they need to see, the language it extends if any, and who publishes it: the base IRI,
+   the creator, the publisher, the licence. Ask for what is missing; never invent an
+   organisation's names or IRIs.
+2. **Start the project:**
+
+   ```bash
+   la-metamodel new models/data-products.studio.json --title "Data Products" --extends archimate4 \
+     --base https://meta.example.org/data-products/ --creator "Acme Data Platform Team" \
+     --publisher Acme --license https://creativecommons.org/licenses/by/4.0/
+   ```
+
+   Name the file `<slug>.studio.json`: the studio's *Save project* gives it that name.
+3. **Look at what it extends:** `la-metamodel types archimate4` lists the types by name and
+   hierarchy, the parents a new type can have.
+4. **Draft** in the file: element types, relationship types with their predicates and rules,
+   attributes, the taxonomy, an order of proposal, viewpoints, notation. Each field:
+   [project-format.md](references/project-format.md). What makes a metamodel good:
+   [designing-a-metamodel.md](references/designing-a-metamodel.md).
+5. **Check:** `la-metamodel check FILE` runs the studio's checks and the skill's, and generates
+   into a scratch folder. Repeat until it reports no errors, and read every warning. After
+   editing the JSON, `la-metamodel format FILE`.
+6. **Hand over:** `la-metamodel handoff FILE` checks again and prints the steps for the person:
+   open the studio, open the file, fine-tune, save. Pass them on with what you guessed and want
+   them to decide, then wait. Don't change the file while they have it.
+7. **Pick up:** `la-metamodel pickup SAVED FILE` shows what the person changed, renames
+   included, writes their version over the file and checks it. Their changes stand: build on
+   them, and never undo one without asking.
+8. Repeat 4 to 7 until the person is content, then **generate:**
+   `la-metamodel generate FILE --out DIR`. It refuses while the project has errors.
+
+The hand-off in detail, with what can go wrong: [studio-round-trip.md](references/studio-round-trip.md).
+
+## Rules
+
+- **The project is the source.** Generated files are rewritten from it: never edit them, and
+  never write the metamodel's Turtle yourself.
+- **The studio's form.** `new`, `format`, `handoff` and `pickup` write the file exactly as the
+  studio saves it, so that the person's save differs from it only where they changed something,
+  and `git diff` shows their changes and nothing else.
+- **Definitions are written, never copied.** Give every type a label and a definition of what it
+  means in this metamodel, in your own words. Don't copy or paraphrase a specification's text:
+  `types` lists names and hierarchy only, for this reason.
+- **Extend; don't restate.** A type that is a kind of a type of the extended language has it as
+  its parent (`am4:ApplicationComponent`); a relationship that is a kind of one of its
+  relationships names it as `parent`, and its rules must be ones the parent allows.
+- **No placeholders left behind.** `check` notes an `example.org` base IRI, a missing licence or
+  creator. They are the person's to decide; ask before generating files for publication.
+- **Not under meta.linked.archi.** That namespace is Linked.Archi's own languages'. A metamodel
+  of one's own is published under a domain its publisher controls.
+
+## Commands
+
+| Command | Does |
+|---|---|
+| `doctor [--json]` | what it runs with: Python, Node.js, la-studio and its version |
+| `new FILE --title T [--extends archimate4] [--name --slug --prefix --base --description --creator --publisher --license] [--force]` | starts a project; refuses to replace a file without `--force` |
+| `types archimate4 \| FILE.json \| FILE.ttl… [--json]` | the element and relationship types of a language: names and hierarchy |
+| `check FILE [--json] [--all] [--no-generate]` | the studio's checks, the skill's, and a trial generation; exit 1 on errors |
+| `format FILE [--check]` | writes the file as the studio saves it; `--check` only says whether it is |
+| `handoff FILE [--all]` | formats and checks it, and prints the steps for the person; refuses while it has errors |
+| `diff BEFORE AFTER [--json]` | what changed, item by item, with renames |
+| `pickup SAVED FILE [--dry-run] [--force]` | the person's saved version in place of the file, with what changed; refuses another metamodel's file without `--force` |
+| `generate FILE --out DIR [--force]` | the ontology, shapes, taxonomy, viewpoints, notation and manifest, with a README; refuses while the project has errors |
+| `import FILE.ttl… --out FILE [--force]` | a published metamodel's Turtle documents as a project |
+
+Exit status: 0 done; 1 errors found, or refused; 2 wrong usage, or la-studio missing.
+
+## What it reports
+
+`check` lists each finding as `level tab id: message`. The tab is where the person finds it in
+the studio (overview, elements, relationships, rules, attributes, taxonomy, viewpoints,
+stakeholders, notation). An error stops generation. A warning is very likely a mistake. A note is something to
+look at: a type in no taxonomy category, a relationship without a notation letter, a placeholder
+IRI. The skill adds four: a file not in the studio's form, a base IRI under meta.linked.archi,
+no licence, no creator; and it says when references into an extended language could not be
+checked, because la-studio bundles ArchiMate 4.0 only.
+
+## Files
+
+- [references/project-format.md](references/project-format.md): the project file, field by
+  field.
+- [references/designing-a-metamodel.md](references/designing-a-metamodel.md): how to design one
+  that people can model with.
+- [references/studio-round-trip.md](references/studio-round-trip.md): the hand-off, the
+  person's side, and picking up their version.
+- [assets/examples/data-products-brief.md](assets/examples/data-products-brief.md) and
+  [assets/examples/data-products.studio.json](assets/examples/data-products.studio.json): an
+  invented brief, and the project drafted from it, which checks with no errors.

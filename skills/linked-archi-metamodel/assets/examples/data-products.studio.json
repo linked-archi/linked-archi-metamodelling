@@ -1,0 +1,656 @@
+{
+  "format": "linked-archi-metamodel-studio/4",
+  "meta": {
+    "name": "DataProducts",
+    "title": "Data Products",
+    "slug": "data-products",
+    "prefix": "dp",
+    "baseIri": "https://meta.example.org/data-products/",
+    "version": "0.1.0",
+    "languageVersion": "1.0",
+    "status": "draft",
+    "lang": "en",
+    "creator": "Acme Data Platform Team",
+    "publisher": "Acme",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "description": "Data products, the ports they offer and take data through, the datasets those ports serve and the contracts that govern them, as an extension of ArchiMate 4.0. An invented example.",
+    "created": "2026-12-17",
+    "modified": "2026-12-17",
+    "priorVersion": "",
+    "frameworkLabel": "Data Products",
+    "scopeNote": "",
+    "historyNote": "",
+    "changeNote": "",
+    "imports": [
+      {
+        "prefix": "am4",
+        "namespace": "https://meta.linked.archi/archimate4/onto#",
+        "base": {
+          "metamodelIri": "https://meta.linked.archi/archimate4/metamodel#ArchiMate4",
+          "version": "4.0",
+          "ontologyVersionIri": "https://meta.linked.archi/archimate4/onto/4.0#"
+        }
+      }
+    ],
+    "manifestStakeholders": [
+      "EnterpriseArchitect",
+      "SolutionArchitect",
+      "ProductManager"
+    ],
+    "manifestConcerns": [
+      "DependencyConcern",
+      "GovernanceConcern",
+      "StructureConcern"
+    ],
+    "notationSetName": "",
+    "assets": {
+      "shapes": true,
+      "taxonomy": true,
+      "viewpoints": true,
+      "notation": true
+    }
+  },
+  "elements": [
+    {
+      "id": "DataDomain",
+      "label": "Data Domain",
+      "altLabels": [
+        "Domain team"
+      ],
+      "definition": "A part of the organisation that owns the data products about one area of its business.",
+      "scopeNote": "",
+      "example": "",
+      "changeNote": "",
+      "parents": [
+        "am4:BusinessActor"
+      ],
+      "abstract": false,
+      "categories": [
+        "Organisation"
+      ],
+      "notation": {
+        "fill": "#fff4d6",
+        "stroke": "#8a6d1f",
+        "shape": "rounded-rectangle"
+      }
+    },
+    {
+      "id": "DataProduct",
+      "label": "Data Product",
+      "altLabels": [],
+      "definition": "Data a domain builds, runs and offers to others as a product: its code, its data and its ports, with one owner.",
+      "scopeNote": "",
+      "example": "Customer 360, built by the Sales domain from the CRM's events.",
+      "changeNote": "",
+      "parents": [
+        "am4:ApplicationComponent"
+      ],
+      "abstract": false,
+      "categories": [
+        "Products"
+      ],
+      "notation": {
+        "fill": "#dcecff",
+        "stroke": "#1f5a99",
+        "shape": "rectangle"
+      }
+    },
+    {
+      "id": "Port",
+      "label": "Port",
+      "altLabels": [],
+      "definition": "Where a data product meets the outside: data leaves it through an output port and comes in through an input port.",
+      "scopeNote": "",
+      "example": "",
+      "changeNote": "",
+      "parents": [
+        "am4:ApplicationInterface"
+      ],
+      "abstract": true,
+      "categories": [
+        "Ports"
+      ],
+      "notation": {}
+    },
+    {
+      "id": "OutputPort",
+      "label": "Output Port",
+      "altLabels": [],
+      "definition": "Where consumers read a data product's data, in one form: a table, a topic, a set of files or an API.",
+      "scopeNote": "",
+      "example": "",
+      "changeNote": "",
+      "parents": [
+        "Port"
+      ],
+      "abstract": false,
+      "categories": [
+        "Ports"
+      ],
+      "notation": {
+        "fill": "#dff5e3",
+        "stroke": "#2e7d32",
+        "shape": "circle"
+      }
+    },
+    {
+      "id": "InputPort",
+      "label": "Input Port",
+      "altLabels": [],
+      "definition": "Where a data product takes in the data it is built from.",
+      "scopeNote": "",
+      "example": "",
+      "changeNote": "",
+      "parents": [
+        "Port"
+      ],
+      "abstract": false,
+      "categories": [
+        "Ports"
+      ],
+      "notation": {
+        "fill": "#f3e5f5",
+        "stroke": "#6a1b9a",
+        "shape": "circle"
+      }
+    },
+    {
+      "id": "Dataset",
+      "label": "Dataset",
+      "altLabels": [],
+      "definition": "Data a port serves, with one structure: the records of a table, the events of a topic.",
+      "scopeNote": "",
+      "example": "",
+      "changeNote": "",
+      "parents": [
+        "am4:DataObject"
+      ],
+      "abstract": false,
+      "categories": [
+        "Data"
+      ],
+      "notation": {
+        "fill": "#eef2f5",
+        "stroke": "#455a64",
+        "shape": "cylinder"
+      }
+    },
+    {
+      "id": "DataContract",
+      "label": "Data Contract",
+      "altLabels": [],
+      "definition": "What a data product promises about the data of an output port: its structure, meaning, quality and terms of use.",
+      "scopeNote": "",
+      "example": "",
+      "changeNote": "",
+      "parents": [
+        "am4:BusinessObject"
+      ],
+      "abstract": false,
+      "categories": [
+        "Data"
+      ],
+      "notation": {
+        "fill": "#fffde7",
+        "stroke": "#9e8600",
+        "shape": "folder"
+      }
+    }
+  ],
+  "relationships": [
+    {
+      "id": "Ownership",
+      "label": "Ownership",
+      "predicate": "owns",
+      "predicateLabel": "owns",
+      "predicateDefinition": "",
+      "notation": "o",
+      "parent": "",
+      "definition": "A data domain is accountable for a data product: it builds it, runs it and answers for its data.",
+      "scopeNote": "",
+      "changeNote": "",
+      "domain": [
+        "DataDomain"
+      ],
+      "range": [
+        "DataProduct"
+      ],
+      "categories": [
+        "Structural"
+      ],
+      "style": {
+        "line": "solid",
+        "source": "circle",
+        "target": "filled",
+        "stroke": "#8a6d1f"
+      }
+    },
+    {
+      "id": "Exposure",
+      "label": "Exposure",
+      "predicate": "exposes",
+      "predicateLabel": "exposes",
+      "predicateDefinition": "",
+      "notation": "x",
+      "parent": "am4:Composition",
+      "definition": "A data product offers a port: the port is part of the product and lives and dies with it.",
+      "scopeNote": "",
+      "changeNote": "",
+      "domain": [
+        "DataProduct"
+      ],
+      "range": [
+        "Port"
+      ],
+      "categories": [
+        "Structural"
+      ],
+      "style": {
+        "line": "solid",
+        "source": "filled-diamond",
+        "target": "none"
+      }
+    },
+    {
+      "id": "Provision",
+      "label": "Provision",
+      "predicate": "provides",
+      "predicateLabel": "provides",
+      "predicateDefinition": "",
+      "notation": "p",
+      "parent": "am4:Access",
+      "definition": "A port serves a dataset: an output port to its consumers, an input port to its product.",
+      "scopeNote": "",
+      "changeNote": "",
+      "domain": [
+        "Port"
+      ],
+      "range": [
+        "Dataset"
+      ],
+      "categories": [
+        "Structural"
+      ],
+      "style": {
+        "line": "dotted",
+        "source": "none",
+        "target": "open"
+      }
+    },
+    {
+      "id": "Consumption",
+      "label": "Consumption",
+      "predicate": "consumesFrom",
+      "predicateLabel": "consumes from",
+      "predicateDefinition": "",
+      "notation": "c",
+      "parent": "",
+      "definition": "An input port reads the data of another product's output port.",
+      "scopeNote": "",
+      "changeNote": "",
+      "domain": [
+        "InputPort"
+      ],
+      "range": [
+        "OutputPort"
+      ],
+      "categories": [
+        "Dependency"
+      ],
+      "style": {
+        "line": "dashed",
+        "source": "none",
+        "target": "filled",
+        "stroke": "#6a1b9a"
+      }
+    },
+    {
+      "id": "Governance",
+      "label": "Governance",
+      "predicate": "governs",
+      "predicateLabel": "governs",
+      "predicateDefinition": "",
+      "notation": "k",
+      "parent": "",
+      "definition": "A data contract states what an output port promises; the port keeps to it.",
+      "scopeNote": "",
+      "changeNote": "",
+      "domain": [
+        "DataContract"
+      ],
+      "range": [
+        "OutputPort"
+      ],
+      "categories": [
+        "Dependency"
+      ],
+      "style": {
+        "line": "dashed",
+        "source": "diamond",
+        "target": "open",
+        "stroke": "#9e8600"
+      }
+    }
+  ],
+  "attributes": [
+    {
+      "id": "classification",
+      "label": "Classification",
+      "definition": "Who may read the data an output port serves.",
+      "domain": [
+        "OutputPort"
+      ],
+      "datatype": "xsd:string",
+      "values": [
+        "public",
+        "internal",
+        "confidential"
+      ],
+      "required": true,
+      "multiple": false,
+      "deprecated": false
+    },
+    {
+      "id": "updateFrequency",
+      "label": "Update frequency",
+      "definition": "How often a dataset's data is refreshed.",
+      "domain": [
+        "Dataset"
+      ],
+      "datatype": "xsd:string",
+      "values": [
+        "streaming",
+        "hourly",
+        "daily",
+        "weekly"
+      ],
+      "required": false,
+      "multiple": false,
+      "deprecated": false
+    },
+    {
+      "id": "retentionDays",
+      "label": "Retention (days)",
+      "definition": "For how many days a dataset keeps a record.",
+      "domain": [
+        "Dataset"
+      ],
+      "datatype": "xsd:integer",
+      "values": [],
+      "required": false,
+      "multiple": false,
+      "deprecated": false
+    }
+  ],
+  "rules": {
+    "Ownership": [
+      "DataDomain|DataProduct"
+    ],
+    "Exposure": [
+      "DataProduct|OutputPort",
+      "DataProduct|InputPort"
+    ],
+    "Provision": [
+      "OutputPort|Dataset",
+      "InputPort|Dataset"
+    ],
+    "Consumption": [
+      "InputPort|OutputPort"
+    ],
+    "Governance": [
+      "DataContract|OutputPort"
+    ]
+  },
+  "taxonomy": {
+    "label": "Data Products Concept Scheme",
+    "categories": [
+      {
+        "id": "Elements",
+        "label": "Elements",
+        "definition": "",
+        "parent": "",
+        "standsFor": "",
+        "categoryOrder": [],
+        "memberOrder": [],
+        "orderLabel": ""
+      },
+      {
+        "id": "Organisation",
+        "label": "Organisation",
+        "definition": "Who owns data products.",
+        "parent": "Elements",
+        "standsFor": "",
+        "categoryOrder": [],
+        "memberOrder": [],
+        "orderLabel": ""
+      },
+      {
+        "id": "Products",
+        "label": "Products",
+        "definition": "What is built and offered.",
+        "parent": "Elements",
+        "standsFor": "",
+        "categoryOrder": [],
+        "memberOrder": [],
+        "orderLabel": ""
+      },
+      {
+        "id": "Ports",
+        "label": "Ports",
+        "definition": "Where data comes in and goes out.",
+        "parent": "Elements",
+        "standsFor": "Port",
+        "categoryOrder": [],
+        "memberOrder": [
+          "OutputPort",
+          "InputPort"
+        ],
+        "orderLabel": ""
+      },
+      {
+        "id": "Data",
+        "label": "Data",
+        "definition": "The data and the promises about it.",
+        "parent": "Elements",
+        "standsFor": "",
+        "categoryOrder": [],
+        "memberOrder": [
+          "Dataset",
+          "DataContract"
+        ],
+        "orderLabel": ""
+      },
+      {
+        "id": "Relationships",
+        "label": "Relationships",
+        "definition": "",
+        "parent": "",
+        "standsFor": "",
+        "categoryOrder": [],
+        "memberOrder": [],
+        "orderLabel": ""
+      },
+      {
+        "id": "Structural",
+        "label": "Structural",
+        "definition": "What a product is made of and who owns it.",
+        "parent": "Relationships",
+        "standsFor": "",
+        "categoryOrder": [],
+        "memberOrder": [],
+        "orderLabel": ""
+      },
+      {
+        "id": "Dependency",
+        "label": "Dependency",
+        "definition": "What a product needs from others.",
+        "parent": "Relationships",
+        "standsFor": "",
+        "categoryOrder": [],
+        "memberOrder": [],
+        "orderLabel": ""
+      }
+    ],
+    "paletteGrouping": {
+      "id": "PaletteGrouping",
+      "label": "",
+      "definition": "",
+      "members": [
+        "Elements"
+      ]
+    },
+    "diagramGroupOrder": {
+      "id": "DiagramGroupOrder",
+      "label": "",
+      "definition": "",
+      "scopeNote": "",
+      "members": [
+        "Organisation",
+        "Products",
+        "Ports",
+        "Data"
+      ]
+    }
+  },
+  "proposalOrders": [
+    {
+      "id": "ProposalOrder",
+      "label": "",
+      "definition": "",
+      "scopeNote": "",
+      "members": [
+        "Exposure",
+        "Provision",
+        "Consumption",
+        "Ownership",
+        "Governance"
+      ],
+      "domain": [],
+      "range": []
+    }
+  ],
+  "shapes": [],
+  "stakeholders": [
+    {
+      "id": "DataProductOwner",
+      "label": "Data Product Owner",
+      "definition": "Answers for a data product: what it offers, to whom, and how well.",
+      "concerns": [
+        "ProductDependencies",
+        "ContractCompliance"
+      ]
+    },
+    {
+      "id": "DataConsumer",
+      "label": "Data Consumer",
+      "definition": "Builds on the data of others' products: a product team, an analyst, a report.",
+      "concerns": [
+        "Discoverability",
+        "ContractCompliance"
+      ]
+    }
+  ],
+  "concerns": [
+    {
+      "id": "ProductDependencies",
+      "label": "Product dependencies",
+      "definition": "Which products a product reads from, and which read from it."
+    },
+    {
+      "id": "ContractCompliance",
+      "label": "Contract compliance",
+      "definition": "Whether every output port has a contract, and keeps it."
+    },
+    {
+      "id": "Discoverability",
+      "label": "Discoverability",
+      "definition": "Whether a consumer can find the data they need, and who owns it."
+    }
+  ],
+  "purposes": [
+    {
+      "id": "Designing",
+      "label": "Designing",
+      "definition": "Shaping new data products and their ports."
+    },
+    {
+      "id": "Governing",
+      "label": "Governing",
+      "definition": "Checking ownership, contracts and classification."
+    }
+  ],
+  "viewpointCategories": [
+    {
+      "id": "DataProductViewpoints",
+      "label": "Data product viewpoints",
+      "definition": "",
+      "parent": ""
+    }
+  ],
+  "viewpoints": [
+    {
+      "id": "DataProductLandscape",
+      "label": "Data Product Landscape",
+      "definition": "Which domains own which data products, and which products read from which.",
+      "concepts": [
+        "DataDomain",
+        "DataProduct",
+        "OutputPort",
+        "InputPort",
+        "Ownership",
+        "Exposure",
+        "Consumption"
+      ],
+      "stakeholders": [
+        "DataProductOwner",
+        "DataConsumer",
+        "archvp:EnterpriseArchitect"
+      ],
+      "concerns": [
+        "ProductDependencies",
+        "Discoverability"
+      ],
+      "purposes": [
+        "Designing"
+      ],
+      "viewTypes": [
+        "Diagram",
+        "Catalog"
+      ],
+      "categories": [
+        "DataProductViewpoints"
+      ]
+    },
+    {
+      "id": "ContractViewpoint",
+      "label": "Contract Viewpoint",
+      "definition": "The contracts that govern each output port, and the datasets the port serves.",
+      "concepts": [
+        "DataProduct",
+        "OutputPort",
+        "Dataset",
+        "DataContract",
+        "Exposure",
+        "Provision",
+        "Governance"
+      ],
+      "stakeholders": [
+        "DataProductOwner"
+      ],
+      "concerns": [
+        "ContractCompliance"
+      ],
+      "purposes": [
+        "Governing"
+      ],
+      "viewTypes": [
+        "Diagram",
+        "Matrix"
+      ],
+      "categories": [
+        "DataProductViewpoints"
+      ]
+    }
+  ],
+  "externalConcepts": []
+}

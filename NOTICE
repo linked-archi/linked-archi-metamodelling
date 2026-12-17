@@ -1,0 +1,16 @@
+linked-archi-metamodelling
+Copyright 2026 Kalin Maldzhanski
+
+Licensed under the Apache License, Version 2.0.
+
+An Agent Skill for designing Linked.Archi metamodels as projects of Linked.Archi
+Metamodel Studio, for a person to fine-tune in the studio.
+
+This package contains no copy of a modelling language's ontology or specification.
+`la-metamodel types` reads the names and the hierarchy of a language's types at run
+time, from la-studio or from documents it is given, and prints no definitions. The
+namespace IRIs of the languages a metamodel may extend, and the version of ArchiMate
+4.0 a new project is pinned to, are named in
+skills/linked-archi-metamodel/scripts/linked_archi_metamodel/project.py.
+
+The example under skills/linked-archi-metamodel/assets/examples/ is invented.

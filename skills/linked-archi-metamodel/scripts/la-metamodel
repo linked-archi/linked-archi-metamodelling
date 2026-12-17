@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+"""Executable owned by linked-archi-metamodel."""
+import os
+import sys
+
+sys.dont_write_bytecode = True  # no __pycache__ inside an installed skill
+
+if sys.version_info < (3, 10):
+    sys.stderr.write("ERROR: la-metamodel needs Python 3.10 or newer (this is %d.%d).\n" % sys.version_info[:2])
+    sys.exit(2)
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+from linked_archi_metamodel.cli import main  # noqa: E402
+
+if __name__ == "__main__":
+    sys.exit(main())

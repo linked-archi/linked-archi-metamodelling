@@ -1,0 +1,91 @@
+# Designing a metamodel people can model with
+
+A metamodel is a promise to the people who will model with it: these are the things you can
+say, and this is what they mean. Draft it so that the person who fine-tunes it in the studio
+spends their time on what only they know (the names their organisation uses, the distinctions
+that matter to it) and not on repairs.
+
+## Start from the questions
+
+Ask, or find in what you were given, who will read the models and what they need to find out:
+"which products read from this one?", "does every output port have a contract?". Each question
+becomes a concern; each concern needs the types and relationships that answer it, and a
+viewpoint that shows them. A type no question needs is a type nobody will keep up to date.
+
+## Extend before inventing
+
+When the metamodel extends a language such as ArchiMate 4.0, make each new type a kind of the
+type it is closest to (`la-metamodel types archimate4` lists them): a data product is a kind of
+application component, a data contract a kind of business object. The new type keeps the
+parent's meaning and its relationships, tools that know the parent can show it, and models stay
+comparable with those that use the language alone. Choose the parent by what the thing *is*,
+not by how it is drawn.
+
+A relationship that is a kind of a relationship of the language names it as `parent`: exposing a
+port is a composition (the port is part of the product), providing a dataset is an access. Its
+rules must then be pairs the parent allows; `check` warns of one it does not. A relationship that
+is a kind of none of them has no parent, and needs a definition that says why none fits.
+
+## Few types, each for a reason
+
+- A distinction that only records a value (a classification, a status, a tier) is an attribute,
+  not a subtype.
+- A subtype earns its place when it has relationships, rules, attributes or a notation of its
+  own: an output port is governed by a contract, an input port is not.
+- An abstract type groups subtypes that share relationships (a port, of either kind, is exposed
+  by a product). Nobody creates an element of an abstract type; rules name the concrete ones.
+
+## Names and definitions
+
+- Type ids are singular nouns in CamelCase (`DataContract`); labels are what people say ("Data
+  Contract"). Add the other names people use as `altLabels`.
+- A relationship type is a noun (`Ownership`), its predicate a verb read from the source
+  (`owns`): "a data domain owns a data product". Choose the direction in which that sentence is
+  natural, and don't add the inverse.
+- A definition says what the thing is in this metamodel, in one or two sentences, and where it
+  ends: what is not one. Not circular ("a data product is a product of data"), and never copied
+  or paraphrased from a specification: write it for the domain.
+
+## Rules, attributes and orders
+
+- Rules list the pairs that make sense, by concrete type, and nothing else. A relationship with no
+  rule constrains nothing; `check` notes it.
+- An attribute has a datatype, the closed list of its values when there is one, and is required
+  only when every element of its types must have it.
+- The general order of proposal puts the relationship most often meant first: a modeller drawing
+  a line from a product to a port most likely means that it exposes the port.
+
+## Taxonomy and palette
+
+- Group the types as a modeller looks for them in the palette (organisation, products, ports,
+  data), every concrete type in one category.
+- The diagram group order says which groups a diagram keeps in bands, top band first: put them in
+  the order a diagram is read, from who is accountable down to the data.
+
+## Viewpoints
+
+One viewpoint for each question a stakeholder asks often, with only the types that answer it.
+Name the stakeholders and the concerns it frames, the purpose (designing, deciding, governing)
+and the view types: a diagram to see how things connect, a catalogue to list them, a matrix to
+check pairs. Use the core stakeholders (`archvp:EnterpriseArchitect`) where they fit, and define
+the domain's own (a data product owner) where they don't.
+
+## Notation
+
+Give each family of types its colour and each type a shape that tells it from its siblings: data
+stores as cylinders, documents as folders. Don't tell two types apart by red and green alone.
+Abstract types are not drawn, so they need no notation. The person will adjust colours in the
+studio, where they see them; draft something consistent, not final.
+
+## Identity
+
+- The base IRI is under a domain the publisher controls, stable across versions: what models
+  will refer to. `https://meta.example.org/…` is a placeholder, and `check` says so.
+- While drafting: `version` 0.1.0, `status` draft.
+- The licence, the creator and the publisher are the person's to state; ask.
+
+## Hand over with questions
+
+Draft everything you can, and list what you guessed: a parent you were unsure of, a name that
+could be two things, a rule you left out. The person answers in the studio, where they see the
+whole metamodel at once, and `pickup` shows you what they decided.
