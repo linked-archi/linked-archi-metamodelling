@@ -90,7 +90,7 @@ refers to the same ones as CURIEs: `archvp:EnterpriseArchitect`.
 
 ```json
 {"id": "Consumption", "label": "Consumption", "predicate": "consumesFrom",
- "predicateLabel": "consumes from", "predicateDefinition": "", "notation": "c", "parent": "",
+ "predicateLabel": "", "predicateDefinition": "", "notation": "c", "parent": "",
  "definition": "An input port reads the data of another product's output port.", "scopeNote": "",
  "changeNote": "", "domain": ["InputPort"], "range": ["OutputPort"], "categories": ["Dependency"],
  "style": {"line": "dashed", "source": "none", "target": "filled", "stroke": "#6a1b9a"}}
@@ -99,11 +99,18 @@ refers to the same ones as CURIEs: `archvp:EnterpriseArchitect`.
 - The type (`Consumption`) is the relationship as a thing of its own, which a model's
   relationship is an instance of; the predicate (`consumesFrom`) is the direct link between the
   two elements. The generator writes both, and the qualified property between them.
-- `notation`: the letter relationship tables write it with; give each relationship its own.
+- `predicateLabel`: leave it empty, and the generator labels the predicate with its own words
+  ("Consumes From"), which follow it when it is renamed. Write one only when it should read
+  otherwise.
+- `notation`: the letter relationship tables write it with; give each relationship its own. The
+  studio notes a missing letter, and checks no more than that.
 - `parent`: a relationship type it specializes (`am4:Access`). Its rules must be pairs the
-  parent allows; `check` warns of one it does not.
+  parent allows. The studio warns of a rule beyond a parent's in the same project; with a parent
+  of ArchiMate 4.0 nothing compares them. The generator makes the relationship's type a subclass
+  of the parent's; the predicate is not made a sub-property of the parent's predicate.
 - `domain` and `range`: the element types it usually goes from and to; guidance for tools, not
-  the rules.
+  the rules. The ontology names them (`arch:domainIncludes`, `arch:rangeIncludes`), and editing
+  the rules matrix does not change them: `check` notes a rule beyond them.
 - `style`: `line` is `solid`, `dashed` or `dotted`; `source` and `target`, the line's ends, are
   `none`, `open`, `filled`, `hollow-triangle`, `diamond`, `filled-diamond`, `circle` or `half`;
   `stroke` is a colour.
@@ -129,7 +136,8 @@ studio's matrix. A relationship with no rule is noted by `check`: nothing constr
 
 `datatype`: `xsd:string`, `xsd:boolean`, `xsd:integer`, `xsd:decimal`, `xsd:double`, `xsd:date`,
 `xsd:dateTime`, `xsd:duration` or `xsd:anyURI`. `values` lists the allowed values, if only some
-are. `required` and `multiple` become the shapes' minimum and maximum count.
+are. `required` and `multiple` become the shapes' minimum and maximum count; nothing sets a
+smallest or largest number. `domain` may name relationship types as well as element types.
 
 ## taxonomy
 
@@ -146,6 +154,10 @@ are. `required` and `multiple` become the shapes' minimum and maximum count.
   stands for, often an abstract one), `categoryOrder` and `memberOrder` (the order of its
   subcategories and of its members), and `orderLabel`.
 - Members are not listed in the category: a type names its categories in `categories`.
+- Relationship types are classified in the same `categories`, usually under a root of their
+  own; the palette grouping concerns element types only.
+- The studio notes a concrete element type in no category. An abstract one needs none: a
+  category can stand for it (`standsFor`).
 - `paletteGrouping.members`: the dimensions the palette groups element types by, the main one
   first: categories whose subcategories are the groups.
 - `diagramGroupOrder.members`: the groups a diagram keeps in bands, the top band first.
@@ -167,16 +179,21 @@ and `range` name, and lists the project's own relationship types only.
 "stakeholders": [{"id": "DataProductOwner", "label": "Data Product Owner", "definition": "…",
                   "concerns": ["ProductDependencies"]}],
 "concerns": [{"id": "ProductDependencies", "label": "Product dependencies", "definition": "…"}],
-"purposes": [{"id": "Designing", "label": "Designing", "definition": "…"}],
+"purposes": [],
 "viewpointCategories": [{"id": "DataProductViewpoints", "label": "Data product viewpoints", "parent": ""}],
 "viewpoints": [{"id": "ContractViewpoint", "label": "Contract Viewpoint", "definition": "…",
   "concepts": ["OutputPort", "Dataset", "DataContract", "Provision", "Governance"],
   "stakeholders": ["DataProductOwner", "archvp:EnterpriseArchitect"], "concerns": ["ContractCompliance"],
-  "purposes": ["Governing"], "viewTypes": ["Diagram", "Matrix"], "categories": ["DataProductViewpoints"]}]
+  "purposes": ["archvp:Governing"], "viewTypes": ["Diagram", "Matrix"], "categories": ["DataProductViewpoints"]}]
 ```
 
 A viewpoint's `concepts` are the element and relationship types its views may show;
-`viewTypes` are `Diagram`, `Catalog` and `Matrix`.
+`viewTypes` are `Diagram`, `Catalog` and `Matrix`. Its `stakeholders`, `concerns` and `purposes`
+may name the shared ones of core-viewpoints by CURIE, as well as the project's own:
+stakeholders such as `archvp:EnterpriseArchitect`, concerns such as `archvp:DependencyConcern`,
+and the purposes `archvp:Deciding`, `archvp:Designing`, `archvp:Informing` and
+`archvp:Governing`. Use a shared one where it fits, and define an own one only for what none
+covers. The studio does not check that a CURIE exists.
 
 ## shapes and externalConcepts
 
@@ -189,3 +206,9 @@ leave it as the studio or an import wrote it.
 ## forms
 
 A project the studio has edited forms for has `forms`, `{groups, nodes}`. Leave it as it is.
+
+Forms are also how a relationship is made required. In the studio's Forms tab, the person adds a
+form that targets a type, with a field on the relationship's predicate and a minimum count (each
+data product exposes at least one port). It holds from the type the form targets, so "each port
+is covered by a contract", read from the port's side, cannot be written this way. Name such a
+requirement in the hand-off for the person to decide.

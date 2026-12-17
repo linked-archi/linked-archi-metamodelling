@@ -26,8 +26,9 @@ Pass the steps on with your questions: what you guessed and want the person to d
 2. **Open…** and choose the project file. The studio keeps one project at a time: opening
    replaces the one it had, and Undo brings it back.
 3. **Fine-tune.** The tabs: Overview (identity, the languages extended), Elements,
-   Relationships, Attributes, Relationship rules, Taxonomy, Viewpoints, Stakeholders & concerns,
-   Notation, and Checks: the studio's own checks, which `la-metamodel check` runs too.
+   Relationships, Attributes, Forms, Relationship rules, Taxonomy, Viewpoints, Stakeholders &
+   concerns, Notation, Generated files (the documents as they would be written), and Checks: the
+   studio's own checks, which `la-metamodel check` runs too.
 4. **Save project.** The browser downloads `<slug>.studio.json`, usually into the downloads
    folder. When a file of that name is there already, the browser adds a number to the name, as
    in `<slug>.studio (1).json`: take the newest.
@@ -43,13 +44,20 @@ la-metamodel pickup ~/Downloads/data-products.studio.json models/data-products.s
 ```
 
 It shows what the person changed (items added, removed, renamed and changed, rules, the
-taxonomy's orders, the identity), writes their version over the project file, and checks it.
-`--dry-run` shows the changes and writes nothing. Then:
+taxonomy's orders, the identity), with changed texts in full, writes their version over the
+project file, and checks it. `--dry-run` shows the changes and writes nothing; run it first to
+keep the version handed over until you have read them. Then:
 
 - Carry on from their version. Never undo what they changed without asking; if a change looks
   like a mistake, ask.
-- A rename made in the studio renames every reference with it; `pickup` reports it once.
+- A rename made in the studio renames every reference with it; `pickup` reports it once, with
+  what else changed in the item. It recognises one by what stayed: the rest of the item, its
+  label, its definition, or the places it is referred to. An item referred to nowhere whose id,
+  label and definition all changed shows as removed and added.
 - If they left errors, fix them, or ask when the fix is not obvious.
+- Look for loose ends their edits leave: a predicate renamed under its old label, rules that go
+  beyond a relationship's range, a definition that no longer says what the rules allow. `check`
+  notes the first two. Propose the fixes to the person rather than making them unasked.
 
 ## What can go wrong
 

@@ -81,13 +81,16 @@ ArchiMate or BPMN; deciding for the person what a type means.
    [designing-a-metamodel.md](references/designing-a-metamodel.md).
 5. **Check:** `la-metamodel check FILE` runs the studio's checks and the skill's, and generates
    into a scratch folder. Repeat until it reports no errors, and read every warning. After
-   editing the JSON, `la-metamodel format FILE`.
+   editing the JSON, `la-metamodel format FILE`. To read what the studio would write,
+   `la-metamodel generate FILE --out` a scratch folder.
 6. **Hand over:** `la-metamodel handoff FILE` checks again and prints the steps for the person:
    open the studio, open the file, fine-tune, save. Pass them on with what you guessed and want
    them to decide, then wait. Don't change the file while they have it.
 7. **Pick up:** `la-metamodel pickup SAVED FILE` shows what the person changed, renames
    included, writes their version over the file and checks it. Their changes stand: build on
-   them, and never undo one without asking.
+   them, and never undo one without asking. Edits in the page can leave loose ends that are no
+   error, such as a predicate's old label or a range that the rules matrix went beyond; `check`
+   notes some. Put them to the person, with the fix you propose, before generating.
 8. Repeat 4 to 7 until the person is content, then **generate:**
    `la-metamodel generate FILE --out DIR`. It refuses while the project has errors.
 
@@ -97,17 +100,22 @@ The hand-off in detail, with what can go wrong: [studio-round-trip.md](reference
 
 - **The project is the source.** Generated files are rewritten from it: never edit them, and
   never write the metamodel's Turtle yourself.
-- **The studio's form.** `new`, `format`, `handoff` and `pickup` write the file exactly as the
-  studio saves it, so that the person's save differs from it only where they changed something,
-  and `git diff` shows their changes and nothing else.
+- **The studio's form.** `new`, `format`, `handoff` and `pickup` write the file as the studio
+  saves a project it has opened: every field filled in, in the studio's order. The person's save
+  then differs from it only where they changed something, and `git diff` shows their changes. A
+  type or category they add in the page may lack a few empty fields, which `pickup` fills in.
 - **Definitions are written, never copied.** Give every type a label and a definition of what it
   means in this metamodel, in your own words. Don't copy or paraphrase a specification's text:
   `types` lists names and hierarchy only, for this reason.
 - **Extend; don't restate.** A type that is a kind of a type of the extended language has it as
   its parent (`am4:ApplicationComponent`); a relationship that is a kind of one of its
-  relationships names it as `parent`, and its rules must be ones the parent allows.
-- **No placeholders left behind.** `check` notes an `example.org` base IRI, a missing licence or
-  creator. They are the person's to decide; ask before generating files for publication.
+  relationships names it as `parent`, and its rules must be pairs the parent allows, as the
+  parent's shapes apply to it too. Nothing checks those pairs against a parent of ArchiMate 4.0
+  (below): choose the parent by what the relationship means, and when unsure whether it allows a
+  pair, ask the person rather than guess.
+- **No placeholders left behind.** `check` notes a placeholder base IRI (`example.org`, a name
+  under `.example`), a missing licence or creator. They are the person's to decide; ask before
+  generating files for publication.
 - **Not under meta.linked.archi.** That namespace is Linked.Archi's own languages'. A metamodel
   of one's own is published under a domain its publisher controls.
 
@@ -118,25 +126,40 @@ The hand-off in detail, with what can go wrong: [studio-round-trip.md](reference
 | `doctor [--json]` | what it runs with: Python, Node.js, la-studio and its version |
 | `new FILE --title T [--extends archimate4] [--name --slug --prefix --base --description --creator --publisher --license] [--force]` | starts a project; refuses to replace a file without `--force` |
 | `types archimate4 \| FILE.json \| FILE.ttl… [--json]` | the element and relationship types of a language: names and hierarchy |
-| `check FILE [--json] [--all] [--no-generate]` | the studio's checks, the skill's, and a trial generation; exit 1 on errors |
+| `check FILE [--json] [--all] [--no-generate]` | the studio's checks, the skill's, and a trial generation into a scratch folder; exit 1 on errors. Past 15, info findings are counted; `--all` lists them |
 | `format FILE [--check]` | writes the file as the studio saves it; `--check` only says whether it is |
 | `handoff FILE [--all]` | formats and checks it, and prints the steps for the person; refuses while it has errors |
 | `diff BEFORE AFTER [--json]` | what changed, item by item, with renames |
 | `pickup SAVED FILE [--dry-run] [--force]` | the person's saved version in place of the file, with what changed; refuses another metamodel's file without `--force` |
-| `generate FILE --out DIR [--force]` | the ontology, shapes, taxonomy, viewpoints, notation and manifest, with a README; refuses while the project has errors |
+| `generate FILE --out DIR [--force]` | the ontology, shapes, taxonomy, viewpoints, notation and manifest, with a README and a copy of the project; refuses while the project has errors |
 | `import FILE.ttl… --out FILE [--force]` | a published metamodel's Turtle documents as a project |
 
 Exit status: 0 done; 1 errors found, or refused; 2 wrong usage, or la-studio missing.
 
 ## What it reports
 
-`check` lists each finding as `level tab id: message`. The tab is where the person finds it in
-the studio (overview, elements, relationships, rules, attributes, taxonomy, viewpoints,
-stakeholders, notation). An error stops generation. A warning is very likely a mistake. A note is something to
-look at: a type in no taxonomy category, a relationship without a notation letter, a placeholder
-IRI. The skill adds four: a file not in the studio's form, a base IRI under meta.linked.archi,
-no licence, no creator; and it says when references into an extended language could not be
-checked, because la-studio bundles ArchiMate 4.0 only.
+`check` lists each finding as `level tab id: message`, with the studio's levels. The tab is
+where the person finds it in the studio (overview, elements, relationships, rules, attributes,
+taxonomy, viewpoints, stakeholders, notation). An error makes the generated documents wrong, and
+`handoff` and `generate` refuse while there is one. A warning is probably unintended: read each.
+Info is worth a look: a type in no taxonomy category, a relationship without a notation letter,
+a placeholder IRI.
+
+The skill adds its own:
+
+- a warning for a base IRI under meta.linked.archi;
+- info for the file not yet in the studio's form (`format` or `handoff` writes it so);
+- info for a base IRI under a name reserved for examples (`.example`, `.test`);
+- info for no licence, and for no creator;
+- info for a rule beyond its relationship's domain or range: the ontology names only those;
+- info for a predicate label with none of the predicate's words;
+- info for references into an extended language that la-studio does not bundle, which nothing
+  can check. la-studio bundles ArchiMate 4.0 only.
+
+Not checked by either: whether a relationship's rules are pairs its parent allows, when the
+parent is ArchiMate 4.0's. The studio compares a relationship's rules with its parent's only when
+the parent is in the same project. `check` does say when a parent or a rule names a type that
+ArchiMate 4.0 does not have.
 
 ## Files
 

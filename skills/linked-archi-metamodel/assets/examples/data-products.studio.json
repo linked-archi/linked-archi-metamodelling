@@ -202,7 +202,7 @@
       "id": "Ownership",
       "label": "Ownership",
       "predicate": "owns",
-      "predicateLabel": "owns",
+      "predicateLabel": "",
       "predicateDefinition": "",
       "notation": "o",
       "parent": "",
@@ -229,7 +229,7 @@
       "id": "Exposure",
       "label": "Exposure",
       "predicate": "exposes",
-      "predicateLabel": "exposes",
+      "predicateLabel": "",
       "predicateDefinition": "",
       "notation": "x",
       "parent": "am4:Composition",
@@ -255,7 +255,7 @@
       "id": "Provision",
       "label": "Provision",
       "predicate": "provides",
-      "predicateLabel": "provides",
+      "predicateLabel": "",
       "predicateDefinition": "",
       "notation": "p",
       "parent": "am4:Access",
@@ -281,7 +281,7 @@
       "id": "Consumption",
       "label": "Consumption",
       "predicate": "consumesFrom",
-      "predicateLabel": "consumes from",
+      "predicateLabel": "",
       "predicateDefinition": "",
       "notation": "c",
       "parent": "",
@@ -308,7 +308,7 @@
       "id": "Governance",
       "label": "Governance",
       "predicate": "governs",
-      "predicateLabel": "governs",
+      "predicateLabel": "",
       "predicateDefinition": "",
       "notation": "k",
       "parent": "",
@@ -567,18 +567,7 @@
       "definition": "Whether a consumer can find the data they need, and who owns it."
     }
   ],
-  "purposes": [
-    {
-      "id": "Designing",
-      "label": "Designing",
-      "definition": "Shaping new data products and their ports."
-    },
-    {
-      "id": "Governing",
-      "label": "Governing",
-      "definition": "Checking ownership, contracts and classification."
-    }
-  ],
+  "purposes": [],
   "viewpointCategories": [
     {
       "id": "DataProductViewpoints",
@@ -611,7 +600,7 @@
         "Discoverability"
       ],
       "purposes": [
-        "Designing"
+        "archvp:Designing"
       ],
       "viewTypes": [
         "Diagram",
@@ -641,7 +630,7 @@
         "ContractCompliance"
       ],
       "purposes": [
-        "Governing"
+        "archvp:Governing"
       ],
       "viewTypes": [
         "Diagram",

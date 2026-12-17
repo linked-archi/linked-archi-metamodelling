@@ -3,7 +3,9 @@
 Both versions are normalized first, so a difference is a change of content and never of the file's form. Items
 are matched by id (an external concept by its `ref`, an import by its prefix). The studio renames an id together
 with every reference to it, so an item that was removed while one like it was added is reported as renamed, and
-the references the rename changed are not reported again: what is left is what the person changed.
+the references the rename changed are not reported again: what is left is what the person changed. "Like it" is,
+in turn: the same but for its id; the same label; the same definition; referred to in exactly the places the
+removed one was, which is what a rename in the studio leaves when the label and definition changed too.
 """
 from __future__ import annotations
 
@@ -65,7 +67,10 @@ def _at(project, path):
 
 
 def short(value, width=70):
+    """A value as JSON; a text in full, as the change may be at its end, and anything else cut at `width`."""
     text = json.dumps(value, ensure_ascii=False)
+    if isinstance(value, str):
+        return text
     return text if len(text) <= width else text[: width - 1] + "…"
 
 
@@ -109,15 +114,48 @@ def rename(project, scope, old, new):
                               for pair in pairs]
 
 
-def _match(old_item, candidates, key):
+def where(project, scope, ident):
+    """The places `ident` is referred to in its scope, as the studio's renameRef finds them; the item `ident` names
+    itself appears as "<self>", so that the places before and after a rename compare equal."""
+    me = lambda x: "<self>" if x == ident else x  # noqa: E731
+    found = set()
+    for path, field in REFERENCES[scope]["fields"]:
+        for item in _at(project, path):
+            if isinstance(item, dict) and isinstance(item.get(field), list) and ident in item[field]:
+                found.add((path, me(item.get("id") or item.get("ref") or ""), field))
+    for path, field in REFERENCES[scope]["scalars"]:
+        for item in _at(project, path):
+            if isinstance(item, dict) and item.get(field) == ident:
+                found.add((path, me(item.get("id") or ""), field))
+    if scope == "notation":
+        for e in project["elements"]:
+            if isinstance(e.get("notation"), dict) and e["notation"].get("shape") == ident:
+                found.add(("elements", e.get("id"), "notation.shape"))
+    if scope == "concept":
+        for rel, pairs in project["rules"].items():
+            for pair in pairs if isinstance(pairs, list) else []:
+                if not isinstance(pair, str) or "|" not in pair:
+                    continue
+                source, target = pair.split("|", 1)
+                if ident in (rel, source, target):
+                    found.add(("rules", me(rel), f"{me(source)}|{me(target)}"))
+    return found
+
+
+def _match(old_item, candidates, key, before=None, after=None, scope=None):
     """The added item `old_item` most likely became: the same but for its id, else the one with its label, else the
-    one with its definition."""
+    one with its definition, else the one referred to in exactly the places it was (given both projects)."""
     same = [c for c in candidates if _without(old_item, key) == _without(c, key)]
     if len(same) == 1:
         return same[0], True
     for field in ("label", "definition"):
         value = old_item.get(field)
         same = [c for c in candidates if value and c.get(field) == value]
+        if len(same) == 1:
+            return same[0], False
+    if before is not None and scope is not None:
+        places = where(before, scope, old_item[key])
+        same = [c for c in candidates if places and where(after, scope, c[key]) == places]
         if len(same) == 1:
             return same[0], False
     return None, False
@@ -135,7 +173,7 @@ def renames(a, b):
         added = [new_items[i] for i in new_items if i not in old_items]
         for old in removed:
             # Compared with the references the renames so far have changed.
-            match, _ = _match(old_items[old], added, key)
+            match, _ = _match(old_items[old], added, key, a, b, scope)
             if match is None:
                 continue
             added.remove(match)

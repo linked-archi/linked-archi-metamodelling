@@ -24,7 +24,7 @@ LAUNCHER = SCRIPTS / "la-metamodel"
 EXAMPLE = SKILL / "assets" / "examples" / "data-products.studio.json"
 sys.path.insert(0, str(SCRIPTS))
 
-from linked_archi_metamodel import __version__, compare, project as proj, studio  # noqa: E402
+from linked_archi_metamodel import __version__, checks, cli, compare, project as proj, studio  # noqa: E402
 
 COMMAND, HOW = studio.resolve()
 needs_studio = unittest.skipIf(COMMAND is None, "la-studio is not installed: set LA_STUDIO, or put it on PATH")
@@ -150,6 +150,31 @@ class Changes(unittest.TestCase):
         self.assertEqual(result["lists"]["elements"]["renamed"], [{"from": "Dataset", "to": "DataSet"}])
         self.assertEqual(compare.count(result), 1, compare.text(result))
 
+    def test_a_rename_with_a_new_label_and_definition_is_found_by_its_references(self):
+        # In the studio: the id renamed (every reference with it), then the label, predicate and definition.
+        after = renamed(example(), "relationships", "concept", "Governance", "Coverage")
+        coverage = next(r for r in after["relationships"] if r["id"] == "Coverage")
+        coverage.update(label="Coverage", predicate="covers", definition="A data contract covers an output port.")
+        result = compare.compare(example(), after)
+        self.assertEqual(result["lists"]["relationships"]["renamed"], [{"from": "Governance", "to": "Coverage"}])
+        self.assertEqual({c["field"] for c in result["lists"]["relationships"]["changed"]["Coverage"]},
+                         {"label", "predicate", "definition"})
+        self.assertEqual(compare.count(result), 2, compare.text(result))
+        self.assertNotIn("rules", compare.text(result))
+
+    def test_an_item_referred_to_nowhere_and_changed_throughout_is_removed_and_added(self):
+        after = example()
+        days = next(a for a in after["attributes"] if a["id"] == "retentionDays")
+        days.update(id="keptForDays", label="Kept for", definition="How long a record is kept, in days.")
+        change = compare.compare(example(), after)["lists"]["attributes"]
+        self.assertEqual((change["renamed"], change["added"], change["removed"]), ([], ["keptForDays"], ["retentionDays"]))
+
+    def test_changed_texts_are_shown_in_full(self):
+        after = example()
+        longer = "A dataset as the port offers it, with every record kept for as long as its retention says, and no longer."
+        next(e for e in after["elements"] if e["id"] == "Dataset")["definition"] = longer
+        self.assertIn(json.dumps(longer), compare.text(compare.compare(example(), after)))
+
     def test_a_category_rename_is_reported_once(self):
         after = renamed(example(), "taxonomy.categories", "taxonomy", "Data", "DataAssets")
         result = compare.compare(example(), after)
@@ -176,6 +201,67 @@ class Changes(unittest.TestCase):
         for expected in ('~ DataProduct: label: "Data Product" -> "Data product"', "+ SourceSystem",
                          "- Exposure: DataProduct|InputPort", "order changed", "~ title:"):
             self.assertIn(expected, text)
+
+
+# ------------------------------------------------------------------ the skill's own findings
+
+
+def normalized_example():
+    return proj.normalize(example())
+
+
+class Findings(unittest.TestCase):
+    def test_the_example_leaves_no_loose_ends(self):
+        self.assertEqual(checks.relationships(normalized_example()), [])
+
+    def test_a_file_not_in_the_studios_form_is_info(self):
+        p = normalized_example()
+        found = checks.form(p, proj.dumps(p).replace('  "format"', '"format"', 1))
+        self.assertEqual([f["level"] for f in found], ["info"])
+        self.assertEqual(checks.form(p, proj.dumps(p)), [])
+
+    def test_a_rule_beyond_the_range(self):
+        p = normalized_example()
+        p["rules"]["Consumption"].append("InputPort|DataContract")
+        found = checks.relationships(p)
+        self.assertEqual([(f["level"], f["id"]) for f in found], [("info", "Consumption")])
+        self.assertIn("beyond its range (OutputPort), e.g. InputPort → DataContract", found[0]["message"])
+
+    def test_a_rule_within_the_range_through_a_subtype(self):
+        p = normalized_example()
+        exposure = next(r for r in p["relationships"] if r["id"] == "Exposure")
+        self.assertEqual(exposure["range"], ["Port"])
+        self.assertIn("DataProduct|OutputPort", p["rules"]["Exposure"])
+        self.assertEqual(checks.relationships(p), [])
+
+    def test_guidance_naming_another_languages_type_is_not_judged(self):
+        p = normalized_example()
+        next(r for r in p["relationships"] if r["id"] == "Consumption")["range"] = ["am4:ApplicationInterface"]
+        self.assertEqual(checks.relationships(p), [])
+
+    def test_a_predicate_label_left_from_before(self):
+        p = normalized_example()
+        relationship = next(r for r in p["relationships"] if r["id"] == "Governance")
+        relationship.update(predicate="covers", predicateLabel="governs")
+        found = checks.relationships(p)
+        self.assertEqual([f["id"] for f in found], ["Governance"])
+        relationship["predicateLabel"] = "covers the port of"
+        self.assertEqual(checks.relationships(p), [])
+        self.assertEqual(checks.words("consumesFrom"), {"consumes", "from"})
+
+    def test_a_base_iri_under_a_name_reserved_for_examples(self):
+        p = normalized_example()
+        p["meta"]["baseIri"] = "https://meta.acme.example/data-products/"
+        self.assertTrue(any("reserved for examples" in f["message"] for f in checks.placement(p)))
+        p["meta"]["baseIri"] = "https://meta.example.org/data-products/"  # the studio notes this one
+        self.assertFalse(any("reserved for examples" in f["message"] for f in checks.placement(p)))
+        p["meta"]["baseIri"] = "https://models.acme.com/data-products/"
+        self.assertFalse(any("reserved for examples" in f["message"] for f in checks.placement(p)))
+
+    def test_a_languages_version_is_named_once(self):
+        self.assertEqual(cli.titled("ArchiMate 4.0", "4.0"), "ArchiMate 4.0")
+        self.assertEqual(cli.titled("Data Products", "0.1.0"), "Data Products 0.1.0")
+        self.assertEqual(cli.titled("Data Products", ""), "Data Products")
 
 
 # ------------------------------------------------------------------ the command, without the studio
@@ -300,6 +386,7 @@ class WithTheStudio(unittest.TestCase):
         report = json.loads(run_cli("check", path, "--json", "--no-generate")[1])
         own = [f["message"] for f in report["findings"] if f["source"] == "skill"]
         self.assertTrue(any("not in the form Metamodel Studio saves" in m for m in own), own)
+        self.assertEqual({f["level"] for f in report["findings"] if "Metamodel Studio saves" in f["message"]}, {"info"})
         self.assertTrue(any("namespace of Linked.Archi's own languages" in m for m in own), own)
         self.assertTrue(any(m.startswith("No licence") for m in own), own)
         self.assertFalse(report["inStudioForm"])
@@ -309,7 +396,7 @@ class WithTheStudio(unittest.TestCase):
         code, out, err = run_cli("handoff", path)
         self.assertEqual(code, 0, err)
         for expected in ("Open…", "Save project", "data-products.studio.json", "la-metamodel pickup",
-                         studio.HOSTED_PAGE):
+                         studio.HOSTED_PAGE, "The Checks tab", "may save a format this skill does not read yet"):
             self.assertIn(expected, out)
 
     def test_generate_writes_the_asset_set_and_spares_a_readme_of_ones_own(self):
@@ -357,6 +444,9 @@ class WithTheStudio(unittest.TestCase):
         self.assertEqual(set(component), {"type", "label", "parents", "abstract"})
         self.assertIn("am4:Serving", [r["type"] for r in listing["relationships"]])
         self.assertNotIn("definition", out)
+        code, out, _ = run_cli("types", "archimate4")
+        self.assertEqual(code, 0)
+        self.assertTrue(out.startswith("ArchiMate 4.0 (am4: "), out.splitlines()[0])
         code, out, _ = run_cli("types", EXAMPLE)
         self.assertEqual(code, 0)
         self.assertIn("dp:OutputPort", out)

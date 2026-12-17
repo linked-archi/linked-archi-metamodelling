@@ -9,6 +9,36 @@ publishes that text on GitHub when the version is tagged.
 
 ## [Unreleased]
 
+### Added
+
+- `check` notes what a person's edits in the studio can leave behind: a rule beyond its
+  relationship's domain or range, which the ontology names alone, and a predicate label with
+  none of the predicate's words.
+- `check` notes a base IRI under a name reserved for examples (`.example`, `.test`, `.invalid`,
+  `localhost`) as a placeholder.
+
+### Changed
+
+- `diff` and `pickup` recognise a rename by the places the item is referred to, when its label
+  and definition changed too, and print changed texts in full.
+- `check` reports a file not yet in the studio's form as info, not as a warning: `handoff`
+  writes it so before the person opens it.
+- Findings are counted with the studio's own words: errors, warnings and info.
+- `handoff` says that the hosted page runs the newest studio, which may save a format the skill
+  does not read yet, and names the studio's Checks tab.
+- The example uses the purposes core-viewpoints publishes, and leaves the predicate labels to the
+  generator.
+
+### Fixed
+
+- The skill no longer says that `check` compares a relationship's rules with those of a parent
+  from ArchiMate 4.0: neither the studio nor `check` does. The documentation says what is
+  checked, and what to do instead.
+- `types archimate4` printed the version twice ("ArchiMate 4.0 4.0").
+- The project format reference now covers relationship categories, viewpoints that name core
+  stakeholders, concerns and purposes, attributes of relationship types, and requiring a
+  relationship through a form.
+
 ## [0.1.0] - 2026-12-17
 
 ### Added

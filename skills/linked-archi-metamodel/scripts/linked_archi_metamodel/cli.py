@@ -34,7 +34,8 @@ from . import project as proj
 from . import studio
 
 OK, FAILED, USAGE = 0, 1, 2
-#: Shown in full; past this many, notes are counted, and --all lists them.
+#: Info findings shown; past this many they are counted, and --all lists them. Errors and warnings are all shown.
+#: "info" is the studio's word for the level, on its Checks tab and in its command line.
 NOTES_SHOWN = 15
 #: A README.md the studio wrote begins so; one that does not is somebody's own.
 GENERATED_README = re.compile(r"^# .* — Linked\.Archi semantic asset set$")
@@ -122,7 +123,7 @@ def describe_counts(c: dict) -> str:
 def print_findings(findings: list[dict], show_all: bool = False) -> None:
     tally = checks.tally(findings)
     say(", ".join([counted(tally["error"], "error", "errors"), counted(tally["warning"], "warning", "warnings"),
-                   counted(tally["info"], "note", "notes")]))
+                   f"{tally['info']} info"]))
     notes = 0
     for f in findings:
         if f["level"] == "info" and not show_all:
@@ -131,7 +132,7 @@ def print_findings(findings: list[dict], show_all: bool = False) -> None:
                 continue
         say(checks.line(f))
     if notes > NOTES_SHOWN:
-        say(f"  … {notes - NOTES_SHOWN} more notes (--all lists them)")
+        say(f"  … {notes - NOTES_SHOWN} more info (--all lists them)")
 
 
 def print_report(report: dict, show_all: bool = False) -> None:
@@ -152,6 +153,8 @@ def print_report(report: dict, show_all: bool = False) -> None:
                 say(f"  {line}")
         else:
             say(f"Generates {len(report['generated'])} files: {', '.join(report['generated'])}")
+            say("  (a trial in a scratch folder, removed again: `la-metamodel generate FILE --out DIR` writes them "
+                "to read)")
 
 
 def require_file(path: str) -> Path:
@@ -307,6 +310,13 @@ def type_listing(project: dict) -> dict:
     }
 
 
+def titled(title: str, version: str) -> str:
+    """A language's title with its version, once: ArchiMate 4.0's title already ends with it."""
+    if not version or title.split()[-1:] == [version]:
+        return title
+    return f"{title} {version}"
+
+
 def tree(items: list[dict], parents_of, describe) -> list[str]:
     known = {i["type"] for i in items}
     children: dict[str, list[dict]] = {}
@@ -370,7 +380,7 @@ def cmd_types(args) -> int:
         emit_json(listing)
         return OK
     abstract = sum(1 for e in listing["elements"] if e["abstract"])
-    say(f"{listing['language']} {listing['version']} ({listing['prefix']}: {listing['namespace']})")
+    say(f"{titled(listing['language'], listing['version'])} ({listing['prefix']}: {listing['namespace']})")
     say("Names and hierarchy only: what a type means is in the language's own documents.")
     say()
     say(f"Element types ({len(listing['elements'])}, {abstract} abstract)")
@@ -438,15 +448,16 @@ def cmd_handoff(args) -> int:
     say(f"The project: {path}")
     say(f"  {describe_counts(report['counts'])}")
     say(f"  {counted(tally['error'], 'error', 'errors')}, {counted(tally['warning'], 'warning', 'warnings')}, "
-        f"{counted(tally['info'], 'note', 'notes')}; it generates {len(report['generated'] or [])} files.")
+        f"{tally['info']} info; it generates {len(report['generated'] or [])} files.")
     say()
     say("For the person:")
     say(f"  1. Open Metamodel Studio on this computer: run `{studio.serve_command(command, how)}` and go to "
         f"{studio.LOCAL_PAGE}")
-    say(f"     (or use {studio.HOSTED_PAGE}, which runs in the browser and uploads nothing).")
+    say(f"     Or use {studio.HOSTED_PAGE}: nothing to install, it runs in the browser and uploads nothing;")
+    say("     it runs the newest release, which may save a format this skill does not read yet.")
     say("  2. Choose Open… and the file above.")
     say("  3. Fine-tune it: names and definitions, the hierarchy, the relationships and their rules, the notation,")
-    say("     the taxonomy and the viewpoints. The Checks panel shows what needs attention as you go.")
+    say("     the taxonomy and the viewpoints. The Checks tab shows what needs attention as you go.")
     say(f"  4. Choose Save project. The browser saves {saved_name} into its downloads folder, and adds a number")
     say("     to the name when a file of that name is there already.")
     say("  5. Say where the saved file is.")
@@ -611,7 +622,7 @@ def parser() -> argparse.ArgumentParser:
     p = sub.add_parser("check", help="the studio's checks and the skill's, and a trial generation")
     p.add_argument("project")
     p.add_argument("--json", action="store_true", help="the report as JSON")
-    p.add_argument("--all", action="store_true", help="list every note")
+    p.add_argument("--all", action="store_true", help=f"list every info finding (past {NOTES_SHOWN} they are counted)")
     p.add_argument("--no-generate", action="store_true", help="skip the trial generation")
     p.set_defaults(run=cmd_check)
 
@@ -622,7 +633,7 @@ def parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("handoff", help="check it, and the steps for the person who fine-tunes it")
     p.add_argument("project")
-    p.add_argument("--all", action="store_true", help="list every note")
+    p.add_argument("--all", action="store_true", help=f"list every info finding (past {NOTES_SHOWN} they are counted)")
     p.set_defaults(run=cmd_handoff)
 
     p = sub.add_parser("diff", help="what changed between two versions, item by item")
@@ -636,7 +647,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("project", help="the project file handed over")
     p.add_argument("--dry-run", action="store_true", help="show the changes, write nothing")
     p.add_argument("--force", action="store_true", help="take it although it names another metamodel")
-    p.add_argument("--all", action="store_true", help="list every note")
+    p.add_argument("--all", action="store_true", help=f"list every info finding (past {NOTES_SHOWN} they are counted)")
     p.set_defaults(run=cmd_pickup)
 
     p = sub.add_parser("generate", help="the documents: ontology, shapes, taxonomy, viewpoints, notation, manifest")

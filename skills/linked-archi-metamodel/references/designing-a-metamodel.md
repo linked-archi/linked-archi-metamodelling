@@ -23,8 +23,11 @@ not by how it is drawn.
 
 A relationship that is a kind of a relationship of the language names it as `parent`: exposing a
 port is a composition (the port is part of the product), providing a dataset is an access. Its
-rules must then be pairs the parent allows; `check` warns of one it does not. A relationship that
-is a kind of none of them has no parent, and needs a definition that says why none fits.
+rules must then be pairs the parent allows: the parent's shapes apply to it as well. Nothing
+checks this for a parent of ArchiMate 4.0 (the studio compares rules only with a parent in the
+same project), so choose a parent whose meaning fits, and when unsure whether it allows a pair,
+put the question to the person. A relationship that is a kind of none of them has no parent, and
+needs a definition that says why none fits.
 
 ## Few types, each for a reason
 
