@@ -39,7 +39,8 @@ can be short; `la-metamodel format` then writes it in full, in the studio's orde
 | `description` | what the metamodel is for, on every document |
 | `created`, `modified` | dates, `YYYY-MM-DD` |
 | `priorVersion` | the IRI of the version this one replaces, if any |
-| `frameworkLabel`, `scopeNote`, `historyNote`, `changeNote` | optional texts of the manifest and the ontology |
+| `frameworkLabel` | the label of the framework the manifest is based on (`arch:basedOnFramework`), when it should differ from the title; empty, the title |
+| `scopeNote`, `historyNote`, `changeNote` | optional texts of the manifest and the ontology |
 | `imports` | the languages it extends (below) |
 | `manifestStakeholders`, `manifestConcerns` | core stakeholders and concerns the metamodel serves, by bare name (below) |
 | `notationSetName` | the local name of the notation set; empty for the default |
@@ -90,7 +91,7 @@ refers to the same ones as CURIEs: `archvp:EnterpriseArchitect`.
 
 ```json
 {"id": "Consumption", "label": "Consumption", "predicate": "consumesFrom",
- "predicateLabel": "", "predicateDefinition": "", "notation": "c", "parent": "",
+ "predicateLabel": "", "predicateDefinition": "", "notation": "u", "parent": "",
  "definition": "An input port reads the data of another product's output port.", "scopeNote": "",
  "changeNote": "", "domain": ["InputPort"], "range": ["OutputPort"], "categories": ["Dependency"],
  "style": {"line": "dashed", "source": "none", "target": "filled", "stroke": "#6a1b9a"}}
@@ -102,8 +103,9 @@ refers to the same ones as CURIEs: `archvp:EnterpriseArchitect`.
 - `predicateLabel`: leave it empty, and the generator labels the predicate with its own words
   ("Consumes From"), which follow it when it is renamed. Write one only when it should read
   otherwise.
-- `notation`: the letter relationship tables write it with; give each relationship its own. The
-  studio notes a missing letter, and checks no more than that.
+- `notation`: the letter relationship tables write it with; give each relationship its own, one
+  the extended language does not use. The studio notes a missing letter; `check` notes a letter
+  used twice, or used by ArchiMate 4.0.
 - `parent`: a relationship type it specializes (`am4:Access`). Its rules must be pairs the
   parent allows. The studio warns of a rule beyond a parent's in the same project; with a parent
   of ArchiMate 4.0 nothing compares them. The generator makes the relationship's type a subclass
@@ -136,8 +138,10 @@ studio's matrix. A relationship with no rule is noted by `check`: nothing constr
 
 `datatype`: `xsd:string`, `xsd:boolean`, `xsd:integer`, `xsd:decimal`, `xsd:double`, `xsd:date`,
 `xsd:dateTime`, `xsd:duration` or `xsd:anyURI`. `values` lists the allowed values, if only some
-are. `required` and `multiple` become the shapes' minimum and maximum count; nothing sets a
-smallest or largest number. `domain` may name relationship types as well as element types.
+are. `values` are strings in the file whatever the datatype (`["1", "2", "3", "4"]`): the shapes
+type them like the attribute, so an `xsd:integer` attribute's become the integers 1 to 4.
+`required` and `multiple` become the shapes' minimum and maximum count; nothing sets a smallest
+or largest number. `domain` may name relationship types as well as element types.
 
 ## taxonomy
 
@@ -192,8 +196,9 @@ A viewpoint's `concepts` are the element and relationship types its views may sh
 may name the shared ones of core-viewpoints by CURIE, as well as the project's own:
 stakeholders such as `archvp:EnterpriseArchitect`, concerns such as `archvp:DependencyConcern`,
 and the purposes `archvp:Deciding`, `archvp:Designing`, `archvp:Informing` and
-`archvp:Governing`. Use a shared one where it fits, and define an own one only for what none
-covers. The studio does not check that a CURIE exists.
+`archvp:Governing`. A stakeholder's own `concerns` may name shared concerns the same way. Use a
+shared one where it fits, and define an own one only for what none covers. The studio does not
+check that a CURIE exists.
 
 ## shapes and externalConcepts
 
@@ -205,10 +210,34 @@ leave it as the studio or an import wrote it.
 
 ## forms
 
-A project the studio has edited forms for has `forms`, `{groups, nodes}`. Leave it as it is.
+The studio's Forms tab: SHACL property groups and fields for the metamodel's types, which the
+shapes document gets besides the shapes generated from the rules and attributes. A project
+without forms has no `forms`.
 
-Forms are also how a relationship is made required. In the studio's Forms tab, the person adds a
-form that targets a type, with a field on the relationship's predicate and a minimum count (each
-data product exposes at least one port). It holds from the type the form targets, so "each port
-is covered by a contract", read from the port's side, cannot be written this way. Name such a
-requirement in the hand-off for the person to decide.
+```json
+"forms": {"groups": [{"id": "Interface", "labels": {"en": "Interface"}, "order": 1}],
+  "nodes": [{"id": "ProductForm", "targetClasses": ["DataProduct"],
+             "fields": [{"path": "exposes", "class": "Port", "minCount": 1, "group": "Interface"}]}]}
+```
+
+- A node is a form, the node shape `<id>-Form`, for the types in `targetClasses` (element or
+  relationship types, by id or CURIE); with none, it is a form nested in another's field.
+- A field is one property: `path`, a predicate or an attribute (by id, CURIE or IRI); `names`,
+  its label by language; `group` and `order`, where the form shows it; what its values are:
+  `datatype` for an attribute's, or `class` (a type) or `node` (a nested form's id) for a
+  predicate's, never both kinds; `minCount` and `maxCount`.
+- A group has `id`, `labels` by language, and `order`.
+
+Forms are how a relationship is made required: a form that targets a type, with a field on the
+relationship's predicate, the target type as its `class`, and a `minCount` (each data product
+exposes at least one port). A field counts the links from the type the form targets, so neither
+"each port is covered by a contract", read from the port's side, nor "a machine is in at most one
+line", a count of the links to a type, can be written this way: name such a requirement in the
+hand-off for the person to decide. Draft a form when the person asks for a requirement, and
+otherwise leave `forms` as the studio wrote it.
+
+The page starts a new field with the datatype `xsd:string` and a `maxCount` of 1. On a
+relationship's predicate the datatype is to be cleared, as the values are elements (`check`
+warns of one left), and a `maxCount` of 1 turns "at least one" into "exactly one". On an
+attribute, give the field the attribute's datatype, or none: the attribute's own shape applies
+too, so with another datatype every value fails (`check` warns of that too).

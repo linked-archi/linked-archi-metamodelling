@@ -9,6 +9,58 @@ publishes that text on GitHub when the version is tagged.
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-17
+
+### Added
+
+- `pickup` and `diff` list, under *to look at*, what the person's changes may have left behind:
+  texts that still use a name that went (an item removed, a word an id, a label or a predicate
+  lost, a value removed; in any script that puts spaces between words, and in English plurals),
+  a relationship whose parent changed while its line and ends did not, with how the new parent
+  is drawn when la-studio has its language, and an attribute whose values changed while its
+  definition did not.
+- `pickup` and `diff` show the forms added, removed or changed in the studio's Forms tab, each
+  field with its group, order and label, and each added item in a line: what it is a kind of,
+  its ends, its datatype. A type, relationship or attribute renamed in the studio is reported
+  once, not again in the forms; a form or a field group renamed in the Forms tab shows as
+  removed and added.
+- `check` warns of a form field whose values cannot be what its property holds: a datatype on a
+  relationship's predicate (the studio's page starts a new field with `xsd:string`), and on an
+  attribute a value class, a nested form or a datatype other than the attribute's. The field may
+  name its property by id, CURIE or IRI.
+- `check` notes a relationship letter that two relationships have, or that ArchiMate 4.0 has too,
+  and a predicate label that is not a text.
+- `generate` notes a placeholder base IRI: models made with the documents refer to it.
+- The documentation covers a language that extends nothing, forms field by field, what to do
+  when the person wants the documents before answering, and keeping the version handed over
+  when the project is not in Git.
+
+### Changed
+
+- After `pickup`, the agent fixes what the person's own words settle, such as a term they
+  renamed that a text still uses, and says what it changed. It still proposes the other fixes
+  rather than making them.
+- The agent drafts a form when the person asks for a requirement (each data product exposes a
+  port); 0.1.1 left forms to the person. Before handing over, it fixes a warning that would make
+  the documents wrong, such as a parent ArchiMate 4.0 does not have.
+- The design guide keeps viewpoints to types (a value is no viewpoint, and no reason for a
+  subtype), and asks before a relationship is turned round to make it required.
+- The example's Ownership and Consumption have the letters w and u, which ArchiMate 4.0 does not
+  use, and its framework label is left empty, so that it follows the title.
+- `generate` says that generating again into the same folder after a change takes `--force`.
+- `pickup` given the project file itself says to compare it with the version handed over by
+  `git diff` or `la-metamodel diff`, then to format and check it.
+- The design guide no longer asks a relationship without a parent to say why none fits; it names
+  ArchiMate's association as a parent of last resort, for the person to choose.
+
+### Fixed
+
+- `check` said "0 line(s) differ" of a file that differed from the studio's form only in its
+  final line break.
+- `check` stopped with a traceback on a relationship whose predicate or predicate label was not
+  a text, and on one whose parent was not a text in a project that extends a language la-studio
+  does not bundle.
+
 ## [0.1.1] - 2026-12-17
 
 ### Added
@@ -62,6 +114,7 @@ publishes that text on GitHub when the version is tagged.
 - References on the project file, on designing a metamodel, and on the round trip through the
   studio; an invented example, Acme's data products, with the brief it was drafted from.
 
-[Unreleased]: https://github.com/linked-archi/linked-archi-metamodelling/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/linked-archi/linked-archi-metamodelling/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/linked-archi/linked-archi-metamodelling/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/linked-archi/linked-archi-metamodelling/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/linked-archi/linked-archi-metamodelling/releases/tag/v0.1.0

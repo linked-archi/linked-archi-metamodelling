@@ -7,8 +7,10 @@ they work; the agent takes their version back. The file is the only thing that t
 ## Before handing over
 
 1. `la-metamodel check FILE` reports no errors.
-2. If the project is in Git and the person wants commits, commit the version handed over:
-   their changes then show as `git diff`.
+2. Keep the version handed over. If the project is in Git and the person wants commits, commit
+   it: their changes then show as `git diff`. Otherwise copy it aside
+   (`cp FILE FILE.handed-over`): `pickup` writes the person's version over the file, and if they
+   save over the file itself, `la-metamodel diff FILE.handed-over FILE` shows what they changed.
 3. `la-metamodel handoff FILE` writes the file in the studio's form if it was not, checks it
    again, and prints the steps below with the findings worth a look. It refuses while the project
    has errors: the person would meet them in the studio's Checks.
@@ -44,20 +46,31 @@ la-metamodel pickup ~/Downloads/data-products.studio.json models/data-products.s
 ```
 
 It shows what the person changed (items added, removed, renamed and changed, rules, the
-taxonomy's orders, the identity), with changed texts in full, writes their version over the
-project file, and checks it. `--dry-run` shows the changes and writes nothing; run it first to
-keep the version handed over until you have read them. Then:
+taxonomy's orders, forms, the identity), with changed texts in full and each added item in a
+line, and what the changes may have left behind, *to look at*. Then it writes their version
+over the project file and checks it. `--dry-run` shows the changes and writes nothing; run it
+first to keep the version handed over until you have read them. Then:
 
 - Carry on from their version. Never undo what they changed without asking; if a change looks
   like a mistake, ask.
 - A rename made in the studio renames every reference with it; `pickup` reports it once, with
   what else changed in the item. It recognises one by what stayed: the rest of the item, its
   label, its definition, or the places it is referred to. An item referred to nowhere whose id,
-  label and definition all changed shows as removed and added.
+  label and definition all changed shows as removed and added, and so does a form or a field
+  group renamed in the Forms tab.
 - If they left errors, fix them, or ask when the fix is not obvious.
-- Look for loose ends their edits leave: a predicate renamed under its old label, rules that go
-  beyond a relationship's range, a definition that no longer says what the rules allow. `check`
-  notes the first two. Propose the fixes to the person rather than making them unasked.
+- Look for loose ends their edits leave. *To look at* lists texts that still use a name that
+  went (a type removed, a word an id, a label or a predicate lost, a value removed), a
+  relationship whose parent changed while its line and ends did not (with how the new parent is
+  drawn, when la-studio has its language), and an attribute whose values changed while its
+  definition did not. `check` notes a predicate renamed under its old label and rules that go
+  beyond a relationship's range. Neither sees a definition that no longer says what the rules
+  allow, or two attributes that no longer fit together, such as one still required that the
+  person's new one replaces for some elements.
+- Fix what their own words settle (they call teams crews: the texts say crew), and tell them
+  what you changed; propose the other fixes rather than making them unasked. When they want the
+  documents before answering, generate them and list what is still open: generating again into
+  the same folder after a change takes `--force`.
 
 ## What can go wrong
 
@@ -70,7 +83,8 @@ keep the version handed over until you have read them. Then:
   rewritten without the fields it does not know. Update the skill, or ask the person to use
   `la-studio serve`.
 - **The person saved over the project file itself.** `pickup` cannot compare a file with itself:
-  compare it with the version handed over, `git diff`.
+  compare it with the version handed over (`git diff`, or `la-metamodel diff FILE.handed-over
+  FILE`), then `la-metamodel format FILE` and check it.
 - **Several hand-offs.** The person's browser keeps the last project it opened. Each hand-off
   starts with *Open…*, so that they work on the version handed over, not on an older one kept in
   the browser.

@@ -12,8 +12,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 import unittest
 from pathlib import Path
+from unittest import mock
 
 os.environ.setdefault("LA_STUDIO_NPX", "0")
 
@@ -137,6 +139,18 @@ def renamed(project, list_name, scope, old, new):
     return p
 
 
+def named_forms(port, output, classification):
+    """Forms that name each of three concepts as the page lets a field name it: by id, by CURIE and by IRI."""
+    onto = "https://meta.example.org/data-products/onto#"
+    return {"groups": [], "nodes": [
+        {"id": "ProductForm", "targetClasses": ["dp:DataProduct"], "fields": [
+            {"path": "exposes", "class": f"dp:{port}", "minCount": 1},
+            {"path": onto + classification, "datatype": "xsd:string"}]},
+        {"id": "PortForm", "targetClasses": [port, f"dp:{output}"], "fields": [
+            {"path": classification, "datatype": "xsd:string"},
+            {"path": "exposes", "class": port}]}]}
+
+
 class Changes(unittest.TestCase):
     def test_no_change(self):
         result = compare.compare(example(), example())
@@ -198,9 +212,283 @@ class Changes(unittest.TestCase):
         self.assertTrue(result["taxonomy"][0]["reordered"])
         self.assertEqual(result["meta"][0]["field"], "title")
         text = compare.text(result)
-        for expected in ('~ DataProduct: label: "Data Product" -> "Data product"', "+ SourceSystem",
+        for expected in ('~ DataProduct: label: "Data Product" -> "Data product"',
+                         "+ SourceSystem: a kind of am4:ApplicationComponent",
                          "- Exposure: DataProduct|InputPort", "order changed", "~ title:"):
             self.assertIn(expected, text)
+
+    def test_an_added_item_is_shown_in_a_line(self):
+        after = example()
+        after["attributes"].append({"id": "steward", "label": "Steward", "domain": ["DataProduct"], "required": True})
+        after["relationships"].append({"id": "Feeding", "predicate": "feeds", "domain": ["OutputPort"],
+                                       "range": ["InputPort"], "parent": "am4:Flow"})
+        after["attributes"].append({"id": "tags", "datatype": "xsd:string", "multiple": True})
+        after["taxonomy"]["categories"].append({"id": "Stewardship", "parent": "Organisation"})
+        after["viewpoints"].append({"id": "StewardView", "concepts": ["DataProduct", "DataDomain"]})
+        after["meta"]["imports"].append({"prefix": "bpmn", "namespace": "https://example.org/bpmn#"})
+        text = compare.text(compare.compare(example(), after))
+        for expected in ('+ steward: "Steward"; xsd:string; required; single; on DataProduct',
+                         "+ Feeding: feeds; OutputPort → InputPort; a kind of am4:Flow",
+                         "+ tags: xsd:string; optional; repeatable", "+ Stewardship: under Organisation",
+                         "+ StewardView: shows DataProduct, DataDomain", "+ bpmn: https://example.org/bpmn#"):
+            self.assertIn(expected, text)
+
+    def test_forms_are_shown_whole(self):
+        with_form = example()
+        with_form["forms"] = {"groups": [], "nodes": [{"id": "ProductForm", "targetClasses": ["DataProduct"],
+                                                       "fields": [{"path": "exposes", "class": "Port", "minCount": 1}]}]}
+        result = compare.compare(example(), with_form)
+        self.assertEqual(result["forms"]["added"], {"ProductForm": "targets DataProduct: exposes → Port 1..*"})
+        self.assertEqual(compare.count(result), 1)
+        self.assertIn("+ ProductForm: targets DataProduct: exposes → Port 1..*", compare.text(result))
+        result = compare.compare(with_form, example())
+        self.assertEqual((result["forms"]["removed"], compare.count(result)), (["ProductForm"], 1))
+        self.assertIn("- ProductForm", compare.text(result))
+        # The page's new field starts with xsd:string and a maximum of 1: both show when left beside a value class.
+        changed = copy.deepcopy(with_form)
+        changed["forms"]["nodes"][0]["fields"][0].update(datatype="xsd:string", maxCount=1)
+        result = compare.compare(with_form, changed)
+        self.assertEqual(result["forms"]["changed"]["ProductForm"]["after"],
+                         "targets DataProduct: exposes → Port, xsd:string 1..1")
+        # What else the page edits of a field shows too: its group, order and label, and a nested form.
+        grouped = copy.deepcopy(with_form)
+        grouped["forms"]["groups"] = [{"id": "Interface", "labels": {"en": "Interface"}, "order": 1}]
+        grouped["forms"]["nodes"][0]["fields"][0].update(group="Interface", order=2, names={"en": "Ports"})
+        grouped["forms"]["nodes"][0]["fields"].append({"path": "exposes", "node": "PortForm"})
+        result = compare.compare(with_form, grouped)
+        self.assertEqual(result["forms"]["changed"]["ProductForm"]["after"],
+                         'targets DataProduct: exposes → Port 1..* (group Interface, order 2, named "Ports"); '
+                         "exposes → form PortForm")
+        self.assertEqual(compare.count(result), 2, compare.text(result))  # the form and the group
+        self.assertIn("+ field group Interface", compare.text(result))
+
+    def test_a_form_value_set_and_cleared_is_no_change(self):
+        before = example()
+        before["forms"] = {"groups": [], "nodes": [{"id": "ProductForm", "targetClasses": ["DataProduct"],
+                                                    "fields": [{"path": "exposes", "class": "Port", "minCount": 1}]}]}
+        after = copy.deepcopy(before)
+        # What the page leaves: "None" chosen in a select, a label cleared, a text emptied.
+        after["forms"]["nodes"][0]["fields"][0].update(group="", names={}, node="", datatype="")
+        self.assertEqual(compare.count(compare.compare(before, after)), 0)
+
+    def test_a_rename_found_by_a_form_that_names_it(self):
+        before = example()
+        before["elements"].append({"id": "Gateway", "label": "Gateway", "definition": "Where requests come in.",
+                                   "parents": ["am4:ApplicationInterface"]})
+        before["forms"] = {"groups": [], "nodes": [{"id": "GatewayForm", "targetClasses": ["Gateway"], "fields": []}]}
+        after = copy.deepcopy(before)
+        after["elements"][-1].update(id="Portal", label="Portal", definition="The door to the platform.",
+                                     parents=["am4:ApplicationComponent"])
+        after["forms"]["nodes"][0]["targetClasses"] = ["Portal"]
+        result = compare.compare(before, after)
+        self.assertEqual(result["lists"]["elements"]["renamed"], [{"from": "Gateway", "to": "Portal"}])
+
+    def test_a_rename_is_not_reported_again_in_the_forms(self):
+        before = example()
+        before["forms"] = named_forms("Port", "OutputPort", "classification")
+        after = renamed(renamed(renamed(example(), "elements", "concept", "Port", "Endpoint"),
+                                "elements", "concept", "OutputPort", "Outlet"),
+                        "attributes", "concept", "classification", "sensitivity")
+        # The studio's renameRef renames them in the forms too, each name as written (updateFormConcepts).
+        after["forms"] = named_forms("Endpoint", "Outlet", "sensitivity")
+        result = compare.compare(before, after)
+        self.assertEqual(result["forms"]["changed"], {})
+        self.assertEqual(compare.count(result), 3, compare.text(result))  # the three renames
+
+
+class LooseEnds(unittest.TestCase):
+    def test_texts_that_still_use_a_name_that_went(self):
+        before = example()
+        before["attributes"].append({"id": "awaited", "label": "Awaited", "domain": ["DataContract"]})
+        before["elements"].append({"id": "StewardGuild", "label": "Steward Guild", "parents": ["am4:BusinessActor"],
+                                   "definition": "The guilds that keep data products."})
+        product = next(e for e in before["elements"] if e["id"] == "DataProduct")
+        product.update(definition="A product a steward guild keeps, whose contract may be awaited.",
+                       changeNote="Kept by a steward guild.")
+        # In the studio: the guild renamed Crew, every reference with it, and its label; the attribute removed.
+        after = renamed(before, "elements", "concept", "StewardGuild", "Crew")
+        next(e for e in after["elements"] if e["id"] == "Crew")["label"] = "Crew"
+        after["attributes"] = [a for a in after["attributes"] if a["id"] != "awaited"]
+        result = compare.compare(before, after)
+        found = {t["name"]: t["places"] for t in result["looseEnds"]["texts"]}
+        self.assertEqual(found, {"awaited": ["DataProduct.definition"],
+                                 "steward": ["DataProduct.definition"],
+                                 "guild": ["DataProduct.definition", "Crew.definition"]})  # "guilds" too
+        self.assertIn('to look at (what the changes may have left behind)\n  ? "guild"', compare.text(result))
+        self.assertIn('  ? "awaited" (awaited, removed from attributes) is still in DataProduct.definition',
+                      compare.text(result))
+        self.assertEqual(compare.count(result), 3, compare.text(result))  # the rename, the label, the removal
+
+    def test_a_name_still_in_a_label_is_no_loose_end(self):
+        after = example()
+        after["elements"] = [e for e in after["elements"] if e["id"] != "Port"]  # "output port" is still right
+        self.assertEqual(compare.compare(example(), after)["looseEnds"]["texts"], [])
+
+    def test_a_word_a_label_lost_while_the_id_kept_it(self):
+        # In the studio's page the label is a field of its own: the id stays Dataset.
+        after = example()
+        next(e for e in after["elements"] if e["id"] == "Dataset")["label"] = "Table"
+        found = {t["name"]: t["places"] for t in compare.compare(example(), after)["looseEnds"]["texts"]}
+        self.assertEqual(found, {"dataset": ["meta.description", "Provision.definition", "updateFrequency.definition",
+                                             "retentionDays.definition", "ContractViewpoint.definition"]})
+
+    def test_every_kind_of_name_that_went(self):
+        def ends(before, after):
+            return {t["name"]: t["places"] for t in compare.compare(before, after)["looseEnds"]["texts"]}
+
+        before = example()
+        before["meta"]["description"] += " Stewards keep them."
+        before["taxonomy"]["label"] = "Data Products and Stewards"
+        before["elements"] += [{"id": "Steward", "parents": ["am4:BusinessRole"]},
+                               {"id": "DataPolicy", "label": "Data Policy", "parents": ["am4:Principle"]},
+                               {"id": "Batch", "parents": ["am4:DataObject"]}]
+        product = next(e for e in before["elements"] if e["id"] == "DataProduct")
+        product["definition"] = "Data a domain builds under its data policies, and offers as a product in batches."
+        contract = next(e for e in before["elements"] if e["id"] == "DataContract")
+        contract["definition"] = "What a data product promises about an output port, which it governs."
+        classification = next(a for a in before["attributes"] if a["id"] == "classification")
+        classification["definition"] = "Who may read the data an output port serves: anyone, staff, or few."
+        # A removed type, by its id alone; a plural in -ies; a word a predicate lost.
+        after = copy.deepcopy(before)
+        after["elements"] = [e for e in after["elements"] if e["id"] not in ("Steward", "DataPolicy", "Batch")]
+        next(r for r in after["relationships"] if r["id"] == "Governance")["predicate"] = "covers"
+        self.assertEqual(ends(before, after), {
+            "steward": ["meta.description", "taxonomy.label"],
+            "data policy": ["DataProduct.definition"],
+            "batch": ["DataProduct.definition"],
+            "governs": ["meta.description", "DataContract.definition", "ContractViewpoint.definition"],  # "govern"
+        })
+        # A removed relationship's predicate; a value removed.
+        contract["definition"] = contract["definition"].replace("which it governs", "which it governs; confidential")
+        after = copy.deepcopy(before)
+        after["relationships"] = [r for r in after["relationships"] if r["id"] != "Governance"]
+        del after["rules"]["Governance"]
+        next(a for a in after["attributes"] if a["id"] == "classification")["values"].remove("confidential")
+        self.assertEqual(ends(before, after), {
+            "governs": ["meta.description", "DataContract.definition", "ContractViewpoint.definition"],
+            "confidential": ["DataContract.definition"]})
+        # A renamed id alone: its label is empty, so the words the id lost went.
+        after = renamed(before, "elements", "concept", "Steward", "Keeper")
+        self.assertEqual(ends(before, after), {"steward": ["meta.description", "taxonomy.label"]})
+
+    def test_what_is_no_name_that_went(self):
+        before = example()
+        ownership = next(r for r in before["relationships"] if r["id"] == "Ownership")
+        ownership["predicate"] = "hasProduct"
+        next(e for e in before["elements"] if e["id"] == "DataProduct")["definition"] += " It has one owner."
+        before["elements"].append({"id": "Asset", "label": "IT Asset", "parents": ["am4:Equipment"]})
+        after = copy.deepcopy(before)
+        next(r for r in after["relationships"] if r["id"] == "Ownership")["predicate"] = "owns"  # "has" is no name
+        after["elements"][-1]["label"] = "Asset"  # nor is a word of two letters
+        # A value in other capitals is the same value: no text and no definition to change.
+        definition = "Who may read the data an output port serves: public, internal or confidential."
+        next(a for a in before["attributes"] if a["id"] == "classification")["definition"] = definition
+        classification = next(a for a in after["attributes"] if a["id"] == "classification")
+        classification.update(definition=definition, values=[v.capitalize() for v in classification["values"]])
+        self.assertEqual(compare.compare(before, after)["looseEnds"], {"texts": [], "items": []})
+
+    def test_values_that_differ_by_a_sign(self):
+        before = example()
+        before["attributes"].append({"id": "freshness", "values": ["<1h", "<1d", ">1d"],
+                                     "definition": "How old a dataset's newest record may be: <1h, <1d or >1d."})
+        after = copy.deepcopy(before)
+        after["attributes"][-1]["values"].remove(">1d")
+        self.assertEqual(compare.compare(before, after)["looseEnds"]["items"],
+                         [{"id": "freshness", "text": "its values changed, its definition did not"}])
+        # Respelt with a sign, a value is another value, but the texts that name it by its words are still right.
+        before["attributes"].append({"id": "tier", "values": ["Tier 1", "Tier 2"], "definition": "Tier 1 or tier 2."})
+        after = copy.deepcopy(before)
+        after["attributes"][-1]["values"][0] = "Tier-1"
+        self.assertEqual(compare.compare(before, after)["looseEnds"],
+                         {"texts": [], "items": [{"id": "tier", "text": "its values changed, its definition did not"}]})
+
+    def test_a_line_that_did_not_follow_its_parent(self):
+        looks = {"am4:Flow": {"line": "dashed", "source": "none", "target": "filled"},
+                 "am4:Association": {"line": "solid", "source": "none", "target": "none"}}
+
+        def items(parent, given=looks):
+            after = example()
+            next(r for r in after["relationships"] if r["id"] == "Consumption")["parent"] = parent
+            return compare.compare(example(), after, given)["looseEnds"]["items"]
+
+        # Consumption is drawn dashed with a filled target end already: as ArchiMate 4.0's Flow, or Exposure.
+        self.assertEqual(items("am4:Flow"), [])
+        self.assertEqual(items("am4:Flow", {}), [{"id": "Consumption", "text": "its parent changed (none -> am4:Flow), "
+                                                                              "its line and ends did not"}])
+        self.assertEqual(items("am4:Association"),
+                         [{"id": "Consumption", "text": "its parent changed (none -> am4:Association), its line and "
+                                                        "ends did not: am4:Association is drawn solid, source end "
+                                                        "none, target end none"}])
+        exposure = next(r for r in example()["relationships"] if r["id"] == "Exposure")
+        self.assertIn(f"Exposure is drawn {exposure['style']['line']}", items("Exposure")[0]["text"])
+
+    def test_a_parent_changed_without_the_line_and_values_without_the_definition(self):
+        after = example()
+        consumption = next(r for r in after["relationships"] if r["id"] == "Consumption")
+        consumption["parent"] = "am4:Association"
+        consumption["style"]["stroke"] = "#000000"  # its colour is no part of its look
+        classification = next(a for a in after["attributes"] if a["id"] == "classification")
+        classification["values"].append("secret")
+        items = compare.compare(example(), after)["looseEnds"]["items"]
+        self.assertEqual([i["id"] for i in items], ["Consumption", "classification"])
+        self.assertEqual(items[0]["text"], "its parent changed (none -> am4:Association), its line and ends did not")
+        consumption["style"].update(line="solid", target="none")  # drawn as ArchiMate 4.0 draws an association
+        classification["definition"] = "Who may read the data an output port serves; secret data, almost nobody."
+        self.assertEqual(compare.compare(example(), after)["looseEnds"]["items"], [])
+        reordered = example()  # values in another order need no new definition
+        next(a for a in reordered["attributes"] if a["id"] == "classification")["values"].reverse()
+        self.assertEqual(compare.compare(example(), reordered)["looseEnds"], {"texts": [], "items": []})
+        # A parent removed: a line drawn as a composition's is left on a relationship that is none.
+        after = example()
+        next(r for r in after["relationships"] if r["id"] == "Exposure")["parent"] = ""
+        self.assertEqual(compare.compare(example(), after)["looseEnds"]["items"],
+                         [{"id": "Exposure", "text": "its parent changed (am4:Composition -> none), its line and ends "
+                                                     "did not"}])
+
+
+    def test_names_in_any_script(self):
+        self.assertEqual(checks.spoken("DomaineMétier"), "domaine métier")
+        self.assertEqual(checks.spoken(unicodedata.normalize("NFD", "Sécurité")), "sécurité")  # composed as one
+        self.assertEqual(checks.spoken("İşlem"), checks.spoken("işlem"))
+        self.assertNotEqual(checks.spoken("नीति"), checks.spoken("नेता"))  # a vowel sign belongs to its word
+        before = example()
+        before["meta"]["description"] += " Each Größe is kept, and each domaine métier. नेता तय करता है। Her işlem."
+        before["elements"] += [{"id": "DomaineMetier", "label": "Domaine métier", "parents": ["am4:Grouping"]},
+                               {"id": "Niti", "label": "नीति", "parents": ["am4:Principle"]},
+                               {"id": "Islem", "label": "İşlem", "parents": ["am4:BusinessProcess"]}]
+        before["attributes"].append({"id": "Grusse", "label": "Grüße", "datatype": "xsd:string"})
+        after = copy.deepcopy(before)
+        after["elements"] = [e for e in after["elements"] if e["id"] not in ("DomaineMetier", "Niti", "Islem")]
+        after["attributes"] = [a for a in after["attributes"] if a["id"] != "Grusse"]
+        found = compare.compare(before, after)["looseEnds"]["texts"]
+        self.assertEqual([(t["name"], t["places"]) for t in found],
+                         [("domaine métier", ["meta.description"]), ("işlem", ["meta.description"])])
+
+    def test_what_keeps_a_name_and_what_a_plural_is(self):
+        def ends(before, after):
+            return {t["name"]: t["places"] for t in compare.compare(before, after)["looseEnds"]["texts"]}
+
+        before = example()
+        before["meta"]["description"] += " A steward and a dock govern it, under one policy. It is not for sale."
+        before["elements"] += [{"id": "Steward", "parents": ["am4:BusinessRole"]},
+                               {"id": "Owner", "label": "Data Steward", "parents": ["am4:BusinessRole"]},
+                               {"id": "Govern", "parents": ["am4:BusinessProcess"]},
+                               {"id": "Dock", "parents": ["am4:Node"]},
+                               {"id": "Registry", "label": "Docks Registry", "parents": ["am4:Node"]},
+                               {"id": "PolicySet", "label": "Data Policies", "parents": ["am4:Principle"]},
+                               {"id": "ReleaseNotes", "label": "Release Notes", "parents": ["am4:Representation"]}]
+        after = copy.deepcopy(before)
+        # Kept by a label alone, by a predicate alone (governs), and by a plural in a label (docks).
+        after["elements"] = [e for e in after["elements"] if e["id"] not in ("Steward", "Govern", "Dock")]
+        self.assertEqual(ends(before, after), {})
+        # A plural lost, its singular in a text; "notes" lost, and "not" is no form of it.
+        labels = {e["id"]: e for e in after["elements"]}
+        labels["PolicySet"]["label"], labels["ReleaseNotes"]["label"] = "Data Rules", "Changelog"
+        self.assertEqual(ends(before, after), {"policies": ["meta.description"]})
+        self.assertEqual(compare._variants("notes"), {"note", "notes", "noteses", "notess"})
+        self.assertIn("batch", compare._variants("batches"))
+        self.assertNotIn("sit", compare._variants("sites"))  # -es is a plural ending after s, x, z, ch and sh only
+        self.assertNotIn("will", compare._variants("wills"))  # nor is a small word a form of a name
 
 
 # ------------------------------------------------------------------ the skill's own findings
@@ -212,13 +500,55 @@ def normalized_example():
 
 class Findings(unittest.TestCase):
     def test_the_example_leaves_no_loose_ends(self):
-        self.assertEqual(checks.relationships(normalized_example()), [])
+        p = normalized_example()
+        self.assertEqual(checks.relationships(p) + checks.forms(p) + checks.letters(p), [])
 
     def test_a_file_not_in_the_studios_form_is_info(self):
         p = normalized_example()
         found = checks.form(p, proj.dumps(p).replace('  "format"', '"format"', 1))
         self.assertEqual([f["level"] for f in found], ["info"])
         self.assertEqual(checks.form(p, proj.dumps(p)), [])
+
+    def test_a_file_without_its_final_line_break_counts_it(self):
+        p = normalized_example()
+        self.assertIn("(1 line(s) differ)", checks.form(p, proj.dumps(p).rstrip("\n"))[0]["message"])
+
+    def test_a_form_field_whose_values_cannot_be_what_its_property_holds(self):
+        p = normalized_example()
+        onto = proj.concept_namespace(p)
+        p["forms"] = {"groups": [], "nodes": [{"id": "ProductForm", "targetClasses": ["DataProduct"], "fields": [
+            {"path": "exposes", "datatype": "xsd:string", "maxCount": 1},    # the page's new field, its path set
+            {"path": "dp:exposes", "datatype": "xsd:string"},                # by CURIE
+            {"path": onto + "exposes", "datatype": "xsd:string"},            # by IRI
+            {"path": "exposes", "class": "Port", "minCount": 1},             # right
+            {"path": "exposes", "class": "Port", "datatype": "xsd:string"},  # the studio's own checks report this
+            {"path": "dp:classification", "class": "DataProduct"},           # a value class on an attribute
+            {"path": "classification", "node": "PortForm"},                  # a nested form on an attribute
+            {"path": "classification", "datatype": "xsd:string"},            # right
+            {"path": "retentionDays", "datatype": "xsd:string"},             # the page's default, left
+            {"path": "retentionDays", "datatype": "http://www.w3.org/2001/XMLSchema#integer"},  # right
+        ]}]}
+        found = checks.forms(p)
+        self.assertEqual([(f["level"], f["tab"], f["id"]) for f in found], [("warning", "forms", "ProductForm")] * 6)
+        for f, path in zip(found[:3], ("exposes", "dp:exposes", onto + "exposes")):
+            self.assertIn(f"{path} is the predicate of Exposure, whose values are elements", f["message"])
+        self.assertIn("dp:classification is an attribute, whose values are literals", found[3]["message"])
+        self.assertIn("classification is an attribute, whose values are literals", found[4]["message"])
+        self.assertIn("retentionDays is an attribute of xsd:integer", found[5]["message"])
+
+    def test_letters_that_tell_two_relationships_apart_no_longer(self):
+        p = normalized_example()
+        archimate = {"am4": {"o": "Association", "c": "Composition"}}
+        self.assertEqual(checks.letters(p, archimate), [])
+        letter = {r["id"]: r for r in p["relationships"]}
+        letter["Exposure"]["notation"] = "x"
+        letter["Consumption"]["notation"] = "c"
+        letter["Governance"]["notation"] = "x"
+        found = checks.letters(p, archimate)
+        self.assertEqual([(f["id"], f["level"]) for f in found], [("Consumption", "info"), ("Governance", "info")])
+        self.assertIn('"c", as am4:Composition has', found[0]["message"])
+        self.assertIn("(am4: uses c, o)", found[0]["message"])
+        self.assertIn('"x", as Exposure has', found[1]["message"])
 
     def test_a_rule_beyond_the_range(self):
         p = normalized_example()
@@ -247,6 +577,11 @@ class Findings(unittest.TestCase):
         self.assertEqual([f["id"] for f in found], ["Governance"])
         relationship["predicateLabel"] = "covers the port of"
         self.assertEqual(checks.relationships(p), [])
+        relationship.update(predicate=["covers"], predicateLabel="covers")  # nothing to compare a label with
+        self.assertEqual(checks.relationships(p), [])
+        relationship.update(predicate="covers", predicateLabel={"en": "covers"})
+        self.assertEqual([f["message"][:47] for f in checks.relationships(p)],
+                         ["The predicate label of Governance is not a text"])
         self.assertEqual(checks.words("consumesFrom"), {"consumes", "from"})
 
     def test_a_base_iri_under_a_name_reserved_for_examples(self):
@@ -263,6 +598,29 @@ class Findings(unittest.TestCase):
         self.assertEqual(cli.titled("Data Products", "0.1.0"), "Data Products 0.1.0")
         self.assertEqual(cli.titled("Data Products", ""), "Data Products")
 
+
+    def test_a_file_the_studio_would_not_write_stops_nothing(self):
+        # Hand edits the studio's lint passes, each alone but the list datatype, which stops lint itself: they are
+        # compared and checked as they are, and nothing fails.
+        odd = example()
+        relationship = {r["id"]: r for r in odd["relationships"]}
+        relationship["Governance"]["predicate"] = ["governs"]
+        relationship["Consumption"]["notation"] = ["c"]
+        odd["meta"]["imports"].append({"prefix": "bpmn", "namespace": "https://meta.example.org/bpmn/onto#"})
+        relationship["Ownership"]["parent"] = ["bpmn:Association"]  # in a language nothing checks
+        odd["elements"][0]["parents"].append("bpmn:Lane")
+        attribute = {a["id"]: a for a in odd["attributes"]}
+        attribute["classification"]["values"] = 5
+        attribute["updateFrequency"]["values"] = [{"value": "daily"}]
+        odd["attributes"].append({"id": "tags", "datatype": ["xsd:string"], "values": [7, None]})
+        odd["forms"] = {"groups": [], "nodes": [{"id": "ProductForm", "targetClasses": ["DataProduct"],
+                                                 "fields": [{"path": ["exposes"], "datatype": "xsd:string"}]}]}
+        for before, after in ((example(), odd), (odd, example())):
+            result = compare.compare(before, after)
+            self.assertGreater(compare.count(result), 0)
+            self.assertTrue(compare.text(result))
+        found = checks.own(proj.normalize(odd), json.dumps(odd), {"am4": {"c": "Composition"}})
+        self.assertTrue(any(f["message"].startswith("Not checked: bpmn:Lane. ") for f in found), found)
 
 # ------------------------------------------------------------------ the command, without the studio
 
@@ -330,6 +688,11 @@ class Command(unittest.TestCase):
         self.assertIn("Dataset renamed DataSet", out)
         code, out, _ = run_cli("diff", EXAMPLE, after, "--json")
         self.assertEqual(json.loads(out)["lists"]["elements"]["renamed"], [{"from": "Dataset", "to": "DataSet"}])
+
+    def test_diff_fetches_no_studio_for_the_lines(self):
+        with mock.patch.object(studio, "resolve", return_value=(["/nowhere/npx", "--yes", "x"], "npx")), \
+                mock.patch.object(studio, "run", side_effect=AssertionError("la-studio was run")):
+            self.assertEqual(cli.base_looks(example(), npx=False), {})
 
     def test_a_missing_file_is_refused(self):
         code, _, err = run_cli("diff", self.tmp / "nope.json", EXAMPLE)
@@ -399,10 +762,72 @@ class WithTheStudio(unittest.TestCase):
                          studio.HOSTED_PAGE, "The Checks tab", "may save a format this skill does not read yet"):
             self.assertIn(expected, out)
 
+    def test_the_examples_letters_are_not_archimates(self):
+        letters = cli.base_letters(COMMAND, normalized_example())
+        self.assertEqual(letters["am4"]["c"], "Composition")
+        self.assertEqual(checks.letters(normalized_example(), letters), [])
+        # Through `check`, which reads them from the studio's template.
+        path = self.tmp / "letters.studio.json"
+        p = example()
+        next(r for r in p["relationships"] if r["id"] == "Consumption")["notation"] = "c"
+        proj.write(path, p)
+        code, out, err = run_cli("check", path, "--json", "--no-generate")
+        self.assertEqual(code, 0, err)
+        found = [f for f in json.loads(out)["findings"] if f["source"] == "skill"]
+        self.assertEqual([(f["level"], f["id"]) for f in found], [("info", "Consumption")])
+        self.assertIn('"c", as am4:Composition has', found[0]["message"])
+
+    def test_a_new_parents_line_is_read_from_the_studio(self):
+        looks = cli.base_looks(example())
+        self.assertEqual(looks["am4:Flow"], {"line": "dashed", "source": "none", "target": "filled"})
+        path, saved = self.copy_example(), self.tmp / "saved.studio.json"
+        theirs = example()
+        next(r for r in theirs["relationships"] if r["id"] == "Consumption")["parent"] = "am4:Association"
+        proj.write(saved, theirs)
+        code, out, err = run_cli("diff", path, saved)
+        self.assertEqual(code, 0, err)
+        self.assertIn("? Consumption: its parent changed (none -> am4:Association), its line and ends did not: "
+                      "am4:Association is drawn solid, source end none, target end none", out)
+
+    def test_the_studios_rename_is_reported_once(self):
+        # The page renames the references, forms included, then the item (js/app.js, renameRef).
+        before = example()
+        before["forms"] = named_forms("Port", "OutputPort", "classification")
+        after = json.loads(node_engine(
+            "const p = core.normalize(input);\n"
+            "for (const [list, from, to] of [['elements', 'Port', 'Endpoint'], ['elements', 'OutputPort', 'Outlet'], "
+            "['attributes', 'classification', 'sensitivity']]) {\n"
+            "  core.renameRef(p, from, to, 'concept');\n"
+            "  p[list].find((x) => x.id === from).id = to;\n"
+            "}\n"
+            "process.stdout.write(JSON.stringify(p));", before))
+        self.assertEqual(after["forms"], named_forms("Endpoint", "Outlet", "sensitivity"))
+        result = compare.compare(before, after)
+        self.assertEqual(result["forms"]["changed"], {})
+        self.assertEqual(compare.count(result), 3, compare.text(result))  # the three renames
+
+    def test_a_form_is_checked(self):
+        path = self.tmp / "forms.studio.json"
+        p = example()
+        # The example of project-format.md.
+        p["forms"] = {"groups": [{"id": "Interface", "labels": {"en": "Interface"}, "order": 1}],
+                      "nodes": [{"id": "ProductForm", "targetClasses": ["DataProduct"],
+                                 "fields": [{"path": "exposes", "class": "Port", "minCount": 1, "group": "Interface"}]}]}
+        proj.write(path, p)
+        report = json.loads(run_cli("check", path, "--json")[1])
+        self.assertEqual((report["tally"]["error"], report["tally"]["warning"]), (0, 0), report["findings"])
+        self.assertIsNotNone(report["generated"])
+        p["forms"]["nodes"][0]["fields"][0] = {"path": "exposes", "datatype": "xsd:string", "minCount": 1}
+        proj.write(path, p)
+        report = json.loads(run_cli("check", path, "--json", "--no-generate")[1])
+        self.assertEqual([(f["source"], f["tab"]) for f in report["findings"] if f["level"] != "info"],
+                         [("skill", "forms")])
+
     def test_generate_writes_the_asset_set_and_spares_a_readme_of_ones_own(self):
         out_dir = self.tmp / "metamodel"
         code, out, err = run_cli("generate", EXAMPLE, "--out", out_dir)
         self.assertEqual(code, 0, err)
+        self.assertIn("is a placeholder", out)
         names = proj.file_names(example())
         self.assertEqual(sorted(p.name for p in out_dir.iterdir()), sorted(names.values()))
         self.assertEqual(run_cli("generate", EXAMPLE, "--out", out_dir)[0], 0)  # again: its own files
@@ -421,6 +846,24 @@ class WithTheStudio(unittest.TestCase):
         code, _, err = run_cli("generate", EXAMPLE, "--out", out_dir)
         self.assertEqual(code, 1)
         self.assertIn("another version", err)
+        self.assertIn("generating again after a change, give --force", err)
+        self.assertEqual(proj.load(out_dir / "data-products.studio.json")[0], other)
+        # As the refusal says: generating again after a change replaces the copy.
+        code, _, err = run_cli("generate", EXAMPLE, "--out", out_dir, "--force")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(proj.load(out_dir / "data-products.studio.json")[0], example())
+        # A base IRI of its own: nothing to note.
+        other["meta"]["baseIri"] = "https://models.acme.com/data-products/"
+        proj.write(self.tmp / "own-base.studio.json", other)
+        code, out, err = run_cli("generate", self.tmp / "own-base.studio.json", "--out", self.tmp / "own-base")
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("placeholder", out)
+        # A host reserved for examples, which the studio does not note: the skill does.
+        other["meta"]["baseIri"] = "https://meta.acme.example/data-products/"
+        proj.write(self.tmp / "reserved.studio.json", other)
+        code, out, err = run_cli("generate", self.tmp / "reserved.studio.json", "--out", self.tmp / "reserved")
+        self.assertEqual(code, 0, err)
+        self.assertIn("note: the base IRI https://meta.acme.example/data-products/ is a placeholder", out)
 
     def test_import_reads_the_generated_set_back(self):
         out_dir = self.tmp / "metamodel"

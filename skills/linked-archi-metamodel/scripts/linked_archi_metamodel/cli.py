@@ -63,7 +63,7 @@ def check_project(path: Path, try_generate: bool = True) -> dict:
     command, how = studio.require()
     release = studio.version(command)
     findings, _ = studio.lint(command, path)
-    findings = checks.ordered(findings + checks.own(project, text))
+    findings = checks.ordered(findings + checks.own(project, text, base_letters(command, project)))
     tally = checks.tally(findings)
     generated, generate_errors = None, []
     if try_generate and tally["error"] == 0:
@@ -89,6 +89,41 @@ def check_project(path: Path, try_generate: bool = True) -> dict:
         "generateErrors": generate_errors,
         "ok": tally["error"] == 0 and not generate_errors,
     }
+
+
+def base_relationships(command, project: dict) -> dict[str, list[dict]]:
+    """The relationship types of each extended language that la-studio bundles, by the prefix the project gives it,
+    read from the studio's template rather than written here, so that they follow the studio."""
+    out = {}
+    for imp in project["meta"]["imports"]:
+        if not isinstance(imp, dict):
+            continue
+        name = next((n for n, b in proj.BASES.items() if b["namespace"] == imp.get("namespace")), None)
+        if name:
+            base = studio.template(command, name)
+            out[imp.get("prefix") or proj.BASES[name]["prefix"]] = [
+                r for r in base.get("relationships", []) if isinstance(r, dict)]
+    return out
+
+
+def base_letters(command, project: dict) -> dict[str, dict[str, str]]:
+    """The relationship letters of each extended language la-studio bundles: {"am4": {"c": "Composition", …}}."""
+    return {prefix: {r["notation"]: r["id"] for r in rels if r.get("notation")}
+            for prefix, rels in base_relationships(command, project).items()}
+
+
+def base_looks(project: dict, npx: bool = True) -> dict[str, dict]:
+    """The line and ends of each relationship type of the languages la-studio bundles, by CURIE, for `pickup` and
+    `diff` to say how a new parent is drawn. Nothing when la-studio is not at hand, or would be fetched with npx and
+    `npx` is False."""
+    command, how = studio.resolve()
+    if command is None or (how == "npx" and not npx):
+        return {}
+    try:
+        return {f"{prefix}:{r['id']}": compare.LOOK_OF(r.get("style"))
+                for prefix, rels in base_relationships(command, proj.normalize(project)).items() for r in rels}
+    except (studio.StudioError, proj.ProjectError):
+        return {}
 
 
 def in_series(release) -> bool:
@@ -479,7 +514,8 @@ def cmd_handoff(args) -> int:
 def cmd_diff(args) -> int:
     before, _ = proj.load(require_file(args.before))
     after, _ = proj.load(require_file(args.after))
-    result = compare.compare(before, after)
+    # Without fetching la-studio for it: diff works without the studio.
+    result = compare.compare(before, after, base_looks(after, npx=False))
     if args.json:
         emit_json(result)
     else:
@@ -493,7 +529,8 @@ def cmd_pickup(args) -> int:
     saved = require_file(args.saved)
     target = require_file(args.project)
     if saved.resolve() == target.resolve():
-        raise Refused(f"{saved} is the project file itself: compare it with the version handed over (git diff).")
+        raise Refused(f"{saved} is the project file itself: compare it with the version handed over (git diff, or "
+                      "la-metamodel diff with the copy kept at hand-over), then la-metamodel format it and check it.")
     mine, _ = proj.load(target)
     theirs, _ = proj.load(saved)
     a, b = proj.normalize(mine), proj.normalize(theirs)
@@ -501,7 +538,7 @@ def cmd_pickup(args) -> int:
         raise Refused(f"{saved} is another metamodel ({b['meta']['title']}, slug {b['meta']['slug']}) than "
                       f"{target} ({a['meta']['title']}, slug {a['meta']['slug']}). Give --force if the person "
                       "renamed it on purpose.")
-    result = compare.compare(mine, theirs)
+    result = compare.compare(mine, theirs, base_looks(theirs))
     n = compare.count(result)
     say(f"The person's version, {saved}: {n} change{'s' if n != 1 else ''}" + (":" if n else "."))
     sys.stdout.write(compare.text(result))
@@ -551,7 +588,8 @@ def cmd_generate(args) -> int:
             other, _ = proj.load(copy_of_project)
             if proj.normalize(other) != project:
                 raise Refused(f"{copy_of_project} holds another version of the project, and generating would "
-                              "replace it with this one. Compare them (`la-metamodel diff`), or give --force.")
+                              "replace it with this one. Compare them (`la-metamodel diff`); if it is only an "
+                              "earlier version, as when generating again after a change, give --force.")
     files, errors = studio.generate(command, path, out)
     for f in files:
         say(f)
@@ -561,6 +599,10 @@ def cmd_generate(args) -> int:
         return FAILED
     say(f"Wrote {len(files)} files to {out}. Load them in la-gram by uploading every document, the manifest "
         f"({names['manifest']}) last; their README.md says how to publish them.")
+    base = project["meta"]["baseIri"]
+    if checks.noted_placeholder(findings + checks.placement(project)):
+        say(f"note: the base IRI {base} is a placeholder. Every type's IRI is under it, so models made with these "
+            "documents refer to it, and move when the real one is set. Fine for a trial; set it before publishing.")
     return OK
 
 
@@ -608,7 +650,7 @@ def parser() -> argparse.ArgumentParser:
                    help="a language it extends, pinned to the version the studio bundles; repeatable")
     p.add_argument("--description")
     p.add_argument("--creator", help="who writes it: a person or a team")
-    p.add_argument("--publisher", help="who publishes it: an organisation")
+    p.add_argument("--publisher", help="who publishes it: an organisation, or a team of one")
     p.add_argument("--license", help="the licence's IRI, e.g. https://creativecommons.org/licenses/by/4.0/")
     p.add_argument("--force", action="store_true", help="replace an existing file")
     p.set_defaults(run=cmd_new)
@@ -653,7 +695,9 @@ def parser() -> argparse.ArgumentParser:
     p = sub.add_parser("generate", help="the documents: ontology, shapes, taxonomy, viewpoints, notation, manifest")
     p.add_argument("project")
     p.add_argument("--out", required=True, help="the directory to write them to")
-    p.add_argument("--force", action="store_true", help="replace a README.md or project file the studio did not write")
+    p.add_argument("--force", action="store_true",
+                   help="replace a README.md the studio did not write, or the copy of another version of the "
+                        "project, such as the one generated before a change")
     p.set_defaults(run=cmd_generate)
 
     p = sub.add_parser("import", help="a published metamodel's Turtle documents as a project, to change it")

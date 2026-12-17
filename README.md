@@ -42,7 +42,7 @@ how to design a metamodel.
 With [APM](https://microsoft.github.io/apm/), from the project that will use the skill:
 
 ```bash
-apm install linked-archi/linked-archi-metamodelling#v0.1.1
+apm install linked-archi/linked-archi-metamodelling#v0.1.2
 apm install /absolute/path/to/linked-archi-metamodelling   # a local clone
 ```
 

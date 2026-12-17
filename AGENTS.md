@@ -19,9 +19,12 @@
   changes its format, change both, and the test that compares them with the studio's own.
 - **One release series.** `studio.py` names the series of `@linked.archi/metamodel-studio` the
   skill reads (`SERIES`), and `npx` runs no other. A newer format is refused, never rewritten.
-- **Names and hierarchy only.** The skill shows the types of a language by name and hierarchy;
-  it never prints, copies or paraphrases a specification's definitions, and the documentation
-  tells the agent to write its own.
+- **Names and hierarchy only.** The skill shows the types of a language by name and hierarchy.
+  Of a language la-studio bundles, it also names a relationship type's letter, line and ends,
+  read from the studio's template when it runs: `check` to point out a letter both use, `pickup`
+  and `diff` to say how a new parent is drawn. It never prints, copies or paraphrases a
+  specification's definitions or other text, and the documentation tells the agent to write its
+  own.
 - **Standard library only.** The runtime is Python 3.10 or newer without packages, and Node.js
   for `la-studio`. Tests need nothing else; `validate_skills.py` needs PyYAML.
 - **A skill is self-contained.** Its runtime code and assets live in its own directory, so that

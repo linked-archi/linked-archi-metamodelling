@@ -5,7 +5,7 @@ license: Apache-2.0
 compatibility: Needs Python 3.10 or newer (standard library only) and la-studio, the command line of Metamodel Studio, from npm (Node.js 18 or newer). Works on .studio.json project files; nothing is fetched at run time except la-studio through npx.
 metadata:
   author: linked-archi
-  version: "0.1.1"
+  version: "0.1.2"
   homepage: https://meta.linked.archi
 allowed-tools: Read Bash(python3:*)
 ---
@@ -49,6 +49,7 @@ and shapes. The generated `README.md` gives their commands.
 - "Design a metamodel for X", "a modelling language for our data products": `new`, then draft.
 - "Extend ArchiMate 4.0 with our own types": `new --extends archimate4`; `types archimate4`
   lists what can be extended.
+- "A language of our own", extending nothing: `new` without `--extends`.
 - "Change the metamodel we published": `import` its Turtle documents into a project, then as
   above.
 - "I've changed it in the studio": `pickup`.
@@ -74,14 +75,17 @@ ArchiMate or BPMN; deciding for the person what a type means.
 
    Name the file `<slug>.studio.json`: the studio's *Save project* gives it that name.
 3. **Look at what it extends:** `la-metamodel types archimate4` lists the types by name and
-   hierarchy, the parents a new type can have.
-4. **Draft** in the file: element types, relationship types with their predicates and rules,
-   attributes, the taxonomy, an order of proposal, viewpoints, notation. Each field:
-   [project-format.md](references/project-format.md). What makes a metamodel good:
-   [designing-a-metamodel.md](references/designing-a-metamodel.md).
+   hierarchy, the parents a new type can have. A language that extends nothing skips this: its
+   types stand on Linked.Archi's core alone (*A language of its own* in
+   [designing-a-metamodel.md](references/designing-a-metamodel.md)).
+4. **Draft** in the file, with your file tools or a short `python3` script: element types,
+   relationship types with their predicates and rules, attributes, the taxonomy, an order of
+   proposal, viewpoints, notation. Each field: [project-format.md](references/project-format.md).
+   What makes a metamodel good: [designing-a-metamodel.md](references/designing-a-metamodel.md).
 5. **Check:** `la-metamodel check FILE` runs the studio's checks and the skill's, and generates
-   into a scratch folder. Repeat until it reports no errors, and read every warning. After
-   editing the JSON, `la-metamodel format FILE`. To read what the studio would write,
+   into a scratch folder. Repeat until it reports no errors, and read every warning: fix one that
+   would make the documents wrong, such as a parent ArchiMate 4.0 does not have, before handing
+   over. After editing the JSON, `la-metamodel format FILE`. To read what the studio would write,
    `la-metamodel generate FILE --out` a scratch folder.
 6. **Hand over:** `la-metamodel handoff FILE` checks again and prints the steps for the person:
    open the studio, open the file, fine-tune, save. Pass them on with what you guessed and want
@@ -89,8 +93,11 @@ ArchiMate or BPMN; deciding for the person what a type means.
 7. **Pick up:** `la-metamodel pickup SAVED FILE` shows what the person changed, renames
    included, writes their version over the file and checks it. Their changes stand: build on
    them, and never undo one without asking. Edits in the page can leave loose ends that are no
-   error, such as a predicate's old label or a range that the rules matrix went beyond; `check`
-   notes some. Put them to the person, with the fix you propose, before generating.
+   error: texts that still use a name that went, a line that no longer fits a new parent, a range
+   the rules matrix went beyond. `pickup` lists those it finds under *to look at*, and `check`
+   notes more. Fix what the person's own words settle (they call teams crews: the texts say
+   crew), and tell them; put the rest to them with the fix you propose. When they want the
+   documents before answering, generate them and list what is still open.
 8. Repeat 4 to 7 until the person is content, then **generate:**
    `la-metamodel generate FILE --out DIR`. It refuses while the project has errors.
 
@@ -115,7 +122,9 @@ The hand-off in detail, with what can go wrong: [studio-round-trip.md](reference
   pair, ask the person rather than guess.
 - **No placeholders left behind.** `check` notes a placeholder base IRI (`example.org`, a name
   under `.example`), a missing licence or creator. They are the person's to decide; ask before
-  generating files for publication.
+  generating files for publication. Files to try out can be generated while answers are still
+  open: name the open ones, and, while the base IRI is a placeholder, say that models made with
+  the files refer to it.
 - **Not under meta.linked.archi.** That namespace is Linked.Archi's own languages'. A metamodel
   of one's own is published under a domain its publisher controls.
 
@@ -131,7 +140,7 @@ The hand-off in detail, with what can go wrong: [studio-round-trip.md](reference
 | `handoff FILE [--all]` | formats and checks it, and prints the steps for the person; refuses while it has errors |
 | `diff BEFORE AFTER [--json]` | what changed, item by item, with renames |
 | `pickup SAVED FILE [--dry-run] [--force]` | the person's saved version in place of the file, with what changed; refuses another metamodel's file without `--force` |
-| `generate FILE --out DIR [--force]` | the ontology, shapes, taxonomy, viewpoints, notation and manifest, with a README and a copy of the project; refuses while the project has errors |
+| `generate FILE --out DIR [--force]` | the ontology, shapes, taxonomy, viewpoints, notation and manifest, with a README and a copy of the project; refuses while the project has errors, and, without `--force`, to replace a README it did not write or the copy of another version (as when generating again after a change) |
 | `import FILE.ttl… --out FILE [--force]` | a published metamodel's Turtle documents as a project |
 
 Exit status: 0 done; 1 errors found, or refused; 2 wrong usage, or la-studio missing.
@@ -140,10 +149,10 @@ Exit status: 0 done; 1 errors found, or refused; 2 wrong usage, or la-studio mis
 
 `check` lists each finding as `level tab id: message`, with the studio's levels. The tab is
 where the person finds it in the studio (overview, elements, relationships, rules, attributes,
-taxonomy, viewpoints, stakeholders, notation). An error makes the generated documents wrong, and
-`handoff` and `generate` refuse while there is one. A warning is probably unintended: read each.
-Info is worth a look: a type in no taxonomy category, a relationship without a notation letter,
-a placeholder IRI.
+forms, taxonomy, viewpoints, stakeholders, notation). An error makes the generated documents
+wrong, and `handoff` and `generate` refuse while there is one. A warning is probably unintended:
+read each. Info is worth a look: a type in no taxonomy category, a relationship without a
+notation letter, a placeholder IRI.
 
 The skill adds its own:
 
@@ -152,7 +161,12 @@ The skill adds its own:
 - info for a base IRI under a name reserved for examples (`.example`, `.test`);
 - info for no licence, and for no creator;
 - info for a rule beyond its relationship's domain or range: the ontology names only those;
-- info for a predicate label with none of the predicate's words;
+- info for a predicate label with none of the predicate's words, or that is not a text;
+- a warning for a form field whose values cannot be what its property holds: a datatype on a
+  relationship's predicate; on an attribute, a value class, a nested form or a datatype other
+  than its own;
+- info for a relationship letter that two relationships have, or that the extended language
+  has too;
 - info for references into an extended language that la-studio does not bundle, which nothing
   can check. la-studio bundles ArchiMate 4.0 only.
 

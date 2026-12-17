@@ -4,11 +4,12 @@ The studio's `lint` is the check of a project: undefined references, duplicate i
 a parent relationship in the same project, unknown shapes and line ends, and the rest. It does not compare rules
 with those of a parent in an extended language. These add what matters when an agent drafts the file and a person
 fine-tunes it: whether the file is in the form the studio saves yet (`handoff` writes it so), where the documents
-will be published, and what the command line cannot check.
+will be published, what edits in the studio's page can leave behind, and what the command line cannot check.
 """
 from __future__ import annotations
 
 import re
+import unicodedata
 
 from . import project as proj
 
@@ -21,6 +22,12 @@ CHECKED_BASES = {"am4"}
 RESERVED_HOST = re.compile(r"^https?://(?:[^/]*\.)?(?:example|test|invalid|localhost)(?::\d+)?/", re.IGNORECASE)
 #: The placeholders the studio's own lint notes (lint.js), so that the skill does not note them twice.
 STUDIO_PLACEHOLDER = re.compile(r"\.example\.|example\.(org|com|net)")
+XSD = "http://www.w3.org/2001/XMLSchema#"
+
+
+def noted_placeholder(findings: list[dict]) -> bool:
+    """Whether the checks found the base IRI a placeholder: the studio's lint notes one, the skill another."""
+    return any(f.get("tab") == "overview" and "placeholder" in f.get("message", "") for f in findings)
 
 
 def finding(level, tab, ident, message):
@@ -39,8 +46,10 @@ def form(project: dict, text: str) -> list[dict]:
         return [finding("error", "overview", "", str(e))]
     if text == expected:
         return []
-    differing = sum(1 for a, b in zip(text.splitlines(), expected.splitlines()) if a != b)
-    differing += abs(len(text.splitlines()) - len(expected.splitlines()))
+    # Split on "\n": splitlines() drops a final line break, so a file that differs only in it would count as 0 lines
+    # differing.
+    mine, studios = text.split("\n"), expected.split("\n")
+    differing = sum(1 for a, b in zip(mine, studios) if a != b) + abs(len(mine) - len(studios))
     return [finding("info", "overview", "",
                     f"The file is not in the form Metamodel Studio saves yet ({differing} line(s) differ). "
                     "`la-metamodel format` writes it so, and `handoff` does before handing it over.")]
@@ -78,7 +87,7 @@ def unchecked_references(project: dict) -> list[dict]:
     for e in project["elements"]:
         refs += [r for r in e.get("parents", []) if isinstance(r, str) and r.split(":", 1)[0] in unchecked]
     for r in project["relationships"]:
-        parent = r.get("parent") or ""
+        parent = r.get("parent") if isinstance(r.get("parent"), str) else ""
         if parent.split(":", 1)[0] in unchecked:
             refs.append(parent)
     if not refs:
@@ -90,10 +99,20 @@ def unchecked_references(project: dict) -> list[dict]:
                     "language is loaded under Overview › Extending other languages.")]
 
 
-def words(name: str) -> set[str]:
-    """The words of an id or a label, as the studio's humanize() splits them: readsFrom, "reads from"."""
+def spoken(name) -> str:
+    """An id or a label as words in lower case, split as the studio's humanize() splits them: "reads from"."""
+    if not isinstance(name, str):
+        return ""
     spaced = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1 \2", re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", name))
-    return set(re.findall(r"[a-z0-9]+", spaced.lower()))
+    # Words of any script that puts spaces between them: letters, digits and the marks that belong to them (a
+    # Devanagari vowel sign), composed as one (NFC); the dot that lower-casing leaves on Turkish İ is dropped.
+    text = unicodedata.normalize("NFC", spaced).lower().replace("\u0307", "")
+    return " ".join("".join(c if unicodedata.category(c)[0] in "LMN" else " " for c in text).split())
+
+
+def words(name: str) -> set[str]:
+    """The words of an id or a label: readsFrom, {"reads", "from"}."""
+    return set(spoken(name).split())
 
 
 def ancestors(project: dict) -> dict[str, set[str]]:
@@ -123,7 +142,11 @@ def relationships(project: dict) -> list[dict]:
     above = ancestors(project)
     for r in project["relationships"]:
         rid, pred, label = r["id"], r.get("predicate") or "", r.get("predicateLabel") or ""
-        if pred and label and not words(pred) & words(label):
+        if not isinstance(label, str):
+            out.append(finding("info", "relationships", rid,
+                               f"The predicate label of {rid} is not a text: the studio writes it as JavaScript prints "
+                               'it ("[object Object]" for a map). Write it as a text, or leave it empty.'))
+        elif isinstance(pred, str) and pred and label and not words(pred) & words(label):
             out.append(finding("info", "relationships", rid,
                                f'The predicate {pred} of {rid} is labelled "{label}", which has none of its words. '
                                "An empty label has the generator write the predicate's own words."))
@@ -144,10 +167,89 @@ def relationships(project: dict) -> list[dict]:
     return out
 
 
-def own(project: dict, text: str | None = None) -> list[dict]:
-    """The skill's findings for a normalized project; `text`, the file as written, adds the check of its form."""
+def _datatype(value: str) -> str:
+    """A datatype as an IRI, so that xsd:integer and its IRI compare equal."""
+    return XSD + value[4:] if value.startswith("xsd:") else value
+
+
+def forms(project: dict) -> list[dict]:
+    """A form field whose value cannot be of the kind its property holds.
+
+    The studio's page starts a new field with the datatype xsd:string, and its checks object to a datatype only
+    beside a value class. Left on a relationship's predicate, whose values are elements, it fails every such link
+    from the types the form targets; left on an attribute of another datatype, every value, as the attribute's own
+    shape requires its datatype. The other way round, a value class on an attribute, whose values are literals,
+    fails every value. A field names its property by id, by CURIE or by IRI, as the studio's page takes it.
+    """
+    predicates = {r["predicate"]: r["id"] for r in project["relationships"]
+                  if isinstance(r.get("predicate"), str) and r["predicate"]}
+    attributes = {a["id"]: a for a in project["attributes"] if isinstance(a.get("id"), str)}
+    mine, namespace = f"{project['meta'].get('prefix')}:", proj.concept_namespace(project)
+    out = []
+    for node in (project.get("forms") or {}).get("nodes", []):
+        if not isinstance(node, dict) or not isinstance(node.get("fields"), list):
+            continue
+        for field in node["fields"]:
+            path = field.get("path") if isinstance(field, dict) else None
+            if not isinstance(path, str):
+                continue
+            name = path[len(mine):] if path.startswith(mine) else (
+                path[len(namespace):] if path.startswith(namespace) else path)
+            datatype, resource = field.get("datatype"), field.get("class") or field.get("node")
+            if name in predicates and name not in attributes and datatype and not resource:
+                out.append(finding("warning", "forms", node.get("id", ""),
+                                   f"The field {path} of {node.get('id')} has the datatype {datatype}, but {path} is "
+                                   f"the predicate of {predicates[name]}, whose values are elements: every such link "
+                                   "fails the form. Clear the field's datatype, and give it the target type as its "
+                                   "value class."))
+            elif name in attributes and name not in predicates:
+                own = attributes[name].get("datatype") or "xsd:string"
+                if resource and not datatype:
+                    out.append(finding("warning", "forms", node.get("id", ""),
+                                       f"The field {path} of {node.get('id')} has a value class or a nested form, but "
+                                       f"{path} is an attribute, whose values are literals: every value fails the "
+                                       "form. Give it the attribute's datatype instead."))
+                elif isinstance(datatype, str) and datatype and isinstance(own, str) \
+                        and _datatype(datatype) != _datatype(own):
+                    out.append(finding("warning", "forms", node.get("id", ""),
+                                       f"The field {path} of {node.get('id')} has the datatype {datatype}, but {path} "
+                                       f"is an attribute of {own}: where the attribute's shape applies too, no value "
+                                       "is both, and every value fails. Give the field the attribute's datatype, or "
+                                       "none."))
+    return out
+
+
+def letters(project: dict, bases: dict[str, dict[str, str]] | None = None) -> list[dict]:
+    """Relationship letters that no longer tell two types apart in a relationship table.
+
+    The studio checks only that a relationship has a letter. `bases` holds the letters of each extended language,
+    by its prefix: {"am4": {"c": "Composition", …}}.
+    """
+    out, mine = [], {}
+    for r in project["relationships"]:
+        letter = r.get("notation")
+        if not isinstance(letter, str) or not letter:
+            continue
+        if letter in mine:
+            out.append(finding("info", "relationships", r["id"],
+                               f'{r["id"]} has the letter "{letter}", as {mine[letter]} has: a relationship table '
+                               "cannot tell them apart. Give each its own."))
+        mine.setdefault(letter, r["id"])
+        for prefix, taken in (bases or {}).items():
+            if letter in taken:
+                out.append(finding("info", "relationships", r["id"],
+                                   f'{r["id"]} has the letter "{letter}", as {prefix}:{taken[letter]} has: a '
+                                   "relationship table that shows both cannot tell them apart. Choose one the "
+                                   f"extended language does not use ({prefix}: uses {', '.join(sorted(taken))})."))
+    return out
+
+
+def own(project: dict, text: str | None = None, bases: dict[str, dict[str, str]] | None = None) -> list[dict]:
+    """The skill's findings for a normalized project; `text`, the file as written, adds the check of its form, and
+    `bases`, the relationship letters of the languages it extends, the check of its letters against theirs."""
     out = form(project, text) if text is not None else []
-    return out + placement(project) + relationships(project) + unchecked_references(project)
+    return (out + placement(project) + relationships(project) + forms(project) + letters(project, bases)
+            + unchecked_references(project))
 
 
 def tally(findings: list[dict]) -> dict:
